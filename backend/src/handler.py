@@ -139,6 +139,45 @@ def handle_ask(body) -> dict:
     return _response(200, {"answer": answer})
 
 
+def handle_parse(body) -> dict:
+    """Plain words -> people and plans for the form. The family checks the form before planning."""
+    from text_parser import MAX_TEXT, parse_text
+    text = (body.get("text") or "").strip() if isinstance(body, dict) else ""
+    if not text:
+        return _response(400, {"error": "Describe your family's day in a sentence or two."})
+    if len(text) > MAX_TEXT:
+        return _response(400, {"error": f"Please keep it under {MAX_TEXT} characters."})
+    try:
+        result = parse_text(text)
+    except Exception as e:
+        print(f"parse failed: {e}")
+        return _response(503, {"error": "Couldn't read that right now. Please use the form below."})
+    return _response(200, result)
+
+
+def handle_speak(body) -> dict:
+    """Hindi or English voice briefing of the final plan, spoken by Amazon Polly."""
+    import voice
+    if not isinstance(body, dict):
+        return _response(400, {"error": "Body must be a JSON object."})
+    plans = body.get("plans")
+    err = voice.validate(plans)
+    if err:
+        return _response(400, {"error": err})
+    lang = body.get("lang") if body.get("lang") in ("hi", "en") else "hi"
+    person = body.get("person") if isinstance(body.get("person"), str) else None
+    text = voice.script(plans, person, lang)
+    if not text:
+        return _response(400, {"error": "No plans for that person."})
+    try:
+        audio, used = voice.synthesize(text, lang)
+    except Exception as e:
+        print(f"speak failed: {e}")
+        return _response(200, {"text": text, "audio_base64": None, "content_type": None,
+                               "error": "Voice isn't available right now, here's the text."})
+    return _response(200, {"text": text, "audio_base64": audio, "content_type": "audio/mpeg", "voice": used})
+
+
 def lambda_handler(event, context):
     http = (event.get("requestContext") or {}).get("http") or {}
     method = http.get("method", event.get("httpMethod", "POST"))
@@ -151,6 +190,10 @@ def lambda_handler(event, context):
         return _response(400, {"error": "Body must be JSON."})
     if path.endswith("/ask"):
         return handle_ask(body)
+    if path.endswith("/parse"):
+        return handle_parse(body)
+    if path.endswith("/speak"):
+        return handle_speak(body)
     if path.endswith("/plan"):
         return handle_plan(body)
     return _response(404, {"error": "Not found"})

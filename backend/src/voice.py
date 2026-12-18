@@ -1,0 +1,148 @@
+"""Hindi (or English) voice briefing for elders, spoken by Amazon Polly.
+
+The script is built from the final plan with fixed templates, not by the AI, so every time
+and number that is spoken comes straight from the plan. Polly turns it into an MP3.
+"""
+
+import base64
+import re
+
+TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+STATUSES = {"kept", "moved", "indoor_swap", "mask"}
+MAX_PLANS = 10
+
+# Neural Kajal speaks Hindi and Indian English. Standard voices are the fallback.
+VOICES = {
+    "hi": [("Kajal", "neural", "hi-IN"), ("Aditi", "standard", "hi-IN")],
+    "en": [("Kajal", "neural", "en-IN"), ("Raveena", "standard", "en-IN")],
+}
+
+
+def _period_hi(h: int) -> str:
+    if 4 <= h <= 11:
+        return "सुबह"
+    if 12 <= h <= 15:
+        return "दोपहर"
+    if 16 <= h <= 18:
+        return "शाम"
+    return "रात"
+
+
+def time_hi(hhmm: str) -> str:
+    """'06:30' -> 'सुबह साढ़े 6 बजे', '15:00' -> 'दोपहर 3 बजे'."""
+    h, m = (int(x) for x in hhmm.split(":"))
+    h12 = h % 12 or 12
+    period = _period_hi(h)
+    if m == 0:
+        return f"{period} {h12} बजे"
+    if m == 30:
+        if h12 == 1:
+            return f"{period} डेढ़ बजे"
+        if h12 == 2:
+            return f"{period} ढाई बजे"
+        return f"{period} साढ़े {h12} बजे"
+    if m == 15:
+        return f"{period} सवा {h12} बजे"
+    if m == 45:
+        return f"{period} पौने {h12 % 12 + 1} बजे"
+    return f"{period} {h12} बजकर {m} मिनट पर"
+
+
+def time_en(hhmm: str) -> str:
+    h, m = (int(x) for x in hhmm.split(":"))
+    suffix = "AM" if h < 12 else "PM"
+    h12 = h % 12 or 12
+    return f"{h12} {suffix}" if m == 0 else f"{h12}:{m:02d} {suffix}"
+
+
+def _names(people: list[str], lang: str) -> str:
+    joiner = " और " if lang == "hi" else " and "
+    return joiner.join(people) if people else ("आप" if lang == "hi" else "Everyone")
+
+
+def _pct(plan: dict) -> int | None:
+    before, after = plan.get("original_avg_pm2_5"), plan.get("avg_pm2_5")
+    if not isinstance(before, (int, float)) or not isinstance(after, (int, float)) or before <= 0:
+        return None
+    pct = round(100 * (before - after) / before)
+    return pct if pct >= 5 else None
+
+
+def line_for(plan: dict, lang: str = "hi") -> str:
+    who = _names(plan.get("people") or [], lang)
+    act = plan.get("activity", "")
+    status = plan["status"]
+    new = plan["suggested_start"]
+    old = plan.get("original_start") or new
+    pct = _pct(plan)
+    if lang == "hi":
+        t_new, t_old = time_hi(new), time_hi(old)
+        if status == "moved":
+            line = f"{who}, आज {act} {t_old} की जगह {t_new} कीजिए।"
+            if pct:
+                line += f" तब हवा लगभग {pct} प्रतिशत साफ़ होगी।"
+            return line
+        if status == "kept":
+            return f"{who}, {act} {t_new} ही रखिए। आज यही सबसे अच्छा समय है।"
+        if status == "mask":
+            return f"{who}, {act} {t_new} ही होगा, लेकिन N95 मास्क ज़रूर पहनिए।"
+        return f"{who}, आज बाहर की हवा पूरे दिन ख़राब है। {act} घर के अंदर कीजिए।"
+    t_new, t_old = time_en(new), time_en(old)
+    if status == "moved":
+        line = f"{who}, today please do your {act.lower()} at {t_new} instead of {t_old}."
+        if pct:
+            line += f" The air will be about {pct} percent cleaner."
+        return line
+    if status == "kept":
+        return f"{who}, keep your {act.lower()} at {t_new}. It's the best time today."
+    if status == "mask":
+        return f"{who}, your {act.lower()} stays at {t_new}, but please wear an N95 mask."
+    return f"{who}, the air outside is poor all day. Please do your {act.lower()} indoors."
+
+
+def validate(plans) -> str | None:
+    if not isinstance(plans, list) or not plans:
+        return "Send the plans from the /plan response."
+    if len(plans) > MAX_PLANS:
+        return f"At most {MAX_PLANS} plans."
+    for p in plans:
+        if not isinstance(p, dict) or p.get("status") not in STATUSES:
+            return "Each plan needs a status from the /plan response."
+        for key in ("suggested_start",):
+            if not (isinstance(p.get(key), str) and TIME_RE.match(p[key])):
+                return "Each plan needs a suggested_start like 15:00."
+        if p.get("original_start") is not None and not (
+                isinstance(p["original_start"], str) and TIME_RE.match(p["original_start"])):
+            return "original_start must look like 07:00."
+        if not isinstance(p.get("people", []), list):
+            return "people must be a list of names."
+    return None
+
+
+def script(plans: list[dict], person: str | None = None, lang: str = "hi") -> str:
+    """The full briefing. With a person, only that person's plans."""
+    if person:
+        plans = [p for p in plans if person.lower() in [n.lower() for n in p.get("people") or []]]
+    if not plans:
+        return ""
+    if lang == "hi":
+        intro, outro = "नमस्ते! आज की साफ़ साँस योजना।", "अपना ध्यान रखिए।"
+    else:
+        intro, outro = "Hello! Here is today's Saaf Saans plan.", "Take care."
+    return " ".join([intro] + [line_for(p, lang) for p in plans] + [outro])
+
+
+def synthesize(text: str, lang: str = "hi") -> tuple[str, str]:
+    """Returns (base64 MP3, voice used). Tries the neural voice first, then a standard one."""
+    import boto3
+    polly = boto3.client("polly")
+    last_error = None
+    for voice, engine, code in VOICES[lang]:
+        try:
+            resp = polly.synthesize_speech(Text=text, VoiceId=voice, Engine=engine,
+                                           LanguageCode=code, OutputFormat="mp3")
+            audio = resp["AudioStream"].read()
+            return base64.b64encode(audio).decode("ascii"), f"{voice} ({engine})"
+        except Exception as e:  # try the next voice
+            last_error = e
+    raise RuntimeError(f"Polly failed: {last_error}")

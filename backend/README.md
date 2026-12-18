@@ -6,7 +6,9 @@ A Python 3.12 Lambda behind an API Gateway HTTP API, deployed with the SAM CLI.
 - `forecast.py`: Open-Meteo (CAMS) forecast, plus a saved real Delhi forecast for demo replay.
 - `planner.py`: scores every start time and picks up to 3 candidate times per plan.
 - `agent.py`: a Strands agent on Amazon Nova Lite (Bedrock). It chooses among the candidates and writes one-line reasons. Every choice and number it writes is checked, and the code falls back to the rules if anything is wrong.
-- `handler.py`: the Lambda routes, `POST /plan` and `POST /ask`.
+- `handler.py`: the Lambda routes, `POST /plan`, `POST /ask`, `POST /parse` and `POST /speak`.
+- `text_parser.py`: plain words to people and plans (Nova Lite), with every field checked.
+- `voice.py`: the Hindi or English voice briefing. Fixed templates write the script, and Amazon Polly speaks it.
 
 ## Run it on your laptop (Windows PowerShell)
 
@@ -83,6 +85,17 @@ The response looks like this:
 The `status` field is one of `kept`, `moved`, `indoor_swap` or `mask`.
 
 `POST /ask` takes `{"request": <same body as /plan>, "plans": <plans from the /plan response>, "question": "Can Papa go at 8?"}` and returns `{"answer": "..."}`.
+
+`POST /parse` takes `{"text": "Papa has asthma and walks at 7. Aarav has cricket 6:30 till 8, school 8 to 2."}` (up to 1000 characters) and returns `{"people": [...], "plans": [...], "warnings": [...]}` in the same shape as the `/plan` request. Show it in the form so the family can check it before planning. If the model is unavailable, it returns HTTP 503 with a friendly `error`.
+
+`POST /speak` takes `{"plans": <plans from the /plan response>, "person": "Papa", "lang": "hi"}`. `person` is optional (leave it out for the whole family), and `lang` is `hi` or `en`. It returns `{"text": "...", "audio_base64": "<mp3>", "content_type": "audio/mpeg", "voice": "Kajal (neural)"}`. If Polly is unavailable, `audio_base64` is `null` and `text` is still there to show.
+
+Try them locally:
+
+```powershell
+python run_local.py --live --parse "Papa has asthma and walks at 7. Aarav has cricket 6:30 till 8, school 8 to 2. I cycle to office at 9."
+python run_local.py --live --speak Papa      # saves briefing.mp3
+```
 
 ## Data credit
 

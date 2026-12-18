@@ -72,6 +72,10 @@ Resources:
                 - bedrock:InvokeModel
                 - bedrock:InvokeModelWithResponseStream
               Resource: "*"
+            - Effect: Allow
+              Action:
+                - polly:SynthesizeSpeech
+              Resource: "*"
       Events:
         Plan:
           Type: HttpApi
@@ -84,6 +88,18 @@ Resources:
           Properties:
             ApiId: !Ref SaafSaansApi
             Path: /ask
+            Method: POST
+        Parse:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /parse
+            Method: POST
+        Speak:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /speak
             Method: POST
 
 Outputs:

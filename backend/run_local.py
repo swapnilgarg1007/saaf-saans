@@ -31,12 +31,21 @@ def main():
     ap.add_argument("--no-agent", action="store_true", help="skip Bedrock, use rule-based reasons")
     ap.add_argument("--ask", help="follow-up question after planning")
     ap.add_argument("--json", action="store_true", help="print the raw JSON response")
+    ap.add_argument("--parse", metavar="TEXT", help="fill the form from plain words, then plan it")
+    ap.add_argument("--speak", metavar="NAME", help="save a Hindi voice briefing for NAME to briefing.mp3")
     args = ap.parse_args()
 
     with open(args.request, encoding="utf-8") as f:
         req = json.load(f)
     req["replay"] = not args.live
     req["no_agent"] = args.no_agent
+
+    if args.parse:
+        parsed = call("/parse", {"text": args.parse})
+        print("Parsed from text:\n" + json.dumps(parsed, indent=2, ensure_ascii=False))
+        if "error" in parsed or not parsed.get("plans"):
+            return
+        req["people"], req["plans"] = parsed["people"], parsed["plans"]
 
     result = call("/plan", req)
     if args.json or "error" in result:
@@ -62,6 +71,17 @@ def main():
     if args.ask:
         answer = call("/ask", {"request": req, "plans": result["plans"], "question": args.ask})
         print(f"\nQ: {args.ask}\nA: {answer.get('answer', answer)}")
+
+    if args.speak:
+        import base64
+        spoken = call("/speak", {"plans": result["plans"], "person": args.speak, "lang": "hi"})
+        print(f"\nVoice script: {spoken.get('text') or spoken}")
+        if spoken.get("audio_base64"):
+            with open("briefing.mp3", "wb") as f:
+                f.write(base64.b64decode(spoken["audio_base64"]))
+            print(f"Saved briefing.mp3 ({spoken.get('voice')}). Open it to listen.")
+        elif spoken.get("error"):
+            print(spoken["error"])
 
 
 if __name__ == "__main__":
