@@ -82,6 +82,12 @@ def _clean_time(value) -> str | None:
     return value if TIME_RE.match(value) else None
 
 
+def _title(activity: str) -> str:
+    """'walk' -> 'Walk', keeping the rest as written ('Cricket practice', 'Walk in the park')."""
+    text = " ".join(activity.split())[:60]
+    return (text[:1].upper() + text[1:]) if text else "Activity"
+
+
 def to_request(day: ParsedDay) -> tuple[list[dict], list[dict], list[str]]:
     """Validate the model's output and build people and plans for /plan. Returns warnings too."""
     warnings: list[str] = []
@@ -109,6 +115,9 @@ def to_request(day: ParsedDay) -> tuple[list[dict], list[dict], list[str]]:
         earliest = _clean_time(plan.earliest) or DEFAULT_EARLIEST
         latest = _clean_time(plan.latest) or DEFAULT_LATEST
         # The window must contain the usual time and fit the activity.
+        if plan.kind == "commute" and not _clean_time(plan.earliest) and not _clean_time(plan.latest):
+            # A commute only shifts a little around its usual time.
+            earliest, latest = to_hhmm(max(0, s - 60)), to_hhmm(min(24 * 60, s + duration + 60))
         e_min = min(to_minutes(earliest), s)
         l_min = max(to_minutes(latest), s + duration)
         if l_min > 24 * 60:
@@ -116,7 +125,7 @@ def to_request(day: ParsedDay) -> tuple[list[dict], list[dict], list[str]]:
             duration = min(duration, l_min - s) or 5
         item = {
             "id": f"a{len(plans) + 1}",
-            "activity": " ".join(plan.activity.split())[:60] or "Activity",
+            "activity": _title(plan.activity),
             "kind": plan.kind,
             "usual_start": start,
             "duration_min": duration,

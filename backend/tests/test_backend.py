@@ -279,3 +279,25 @@ def test_note_that_blocks_every_time_gives_a_clear_error():
     req_plans = [{**REQ["plans"][1], "id": "z1", "note": "office 6 AM to 8 PM", "usual_start": "07:00"}]
     planned = _plan_day(REQ["people"], req_plans, HOURLY)
     assert "clashes with the note" in planned["plans"][0]["error"]
+
+
+def test_commutes_only_shift_a_little():
+    """Live bug: 'cycle to office at 8:45' was moved to 3 PM because the window was all day."""
+    from planner import plan_day as _plan_day
+    people = [{"id": "p1", "name": "Me", "type": "healthy_adult"}]
+    plans = [{"id": "c1", "activity": "Cycle to office", "kind": "commute", "usual_start": "08:45", "duration_min": 30,
+              "people": ["p1"], "window": {"earliest": "06:00", "latest": "20:00"}}]
+    commute = _plan_day(people, plans, HOURLY)["plans"][0]
+    assert all(abs(int(o["start"][:2]) * 60 + int(o["start"][3:]) - 525) <= 60 for o in commute["all_options"])
+    assert commute["default"]["start"] < "10:00"
+
+
+def test_me_reads_as_your():
+    from planner import plan_day as _plan_day, template_reason
+    people = [{"id": "p1", "name": "Me", "type": "healthy_adult"}]
+    plans = [{"id": "w1", "activity": "Run", "kind": "exercise", "usual_start": "07:00", "duration_min": 40,
+              "people": ["p1"], "window": {"earliest": "06:00", "latest": "18:00"}}]
+    run = _plan_day(people, plans, HOURLY)["plans"][0]
+    reason = template_reason(run, run["default"]["status"], run["default"]["start"])
+    assert reason.startswith("Move your run") and "Me's" not in reason
+    assert agent_mod._reason_is_good("Move your run to 3 PM, when PM2.5 falls from about 91 to 41.", run)

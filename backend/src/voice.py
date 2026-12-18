@@ -57,6 +57,9 @@ def time_en(hhmm: str) -> str:
 
 
 def _names(people: list[str], lang: str) -> str:
+    # "Me" is the person using the app: speak to them as "you".
+    you = "आप" if lang == "hi" else "You"
+    people = [you if n.lower() == "me" else n for n in people]
     joiner = " और " if lang == "hi" else " and "
     return joiner.join(people) if people else ("आप" if lang == "hi" else "Everyone")
 

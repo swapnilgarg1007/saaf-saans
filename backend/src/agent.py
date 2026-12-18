@@ -39,6 +39,7 @@ do not choose a time inside that period, and do not start an activity right as i
 30 minutes to get there. Mention the note in the reason when it changed your choice ("after school").
 Do not give one person two activities at the same time. Otherwise prefer the cleanest candidate.
 Never choose a candidate whose verdict is "unsafe" for an outdoor activity; use indoor_swap instead.
+A person called "Me" is the one using the app: write "your" and "you", never "Me's".
 
 Also fill "busy" with every busy period the note mentions, in 24-hour HH:MM (for "tuition 5 to 7 PM"
 write 17:00-19:00). Leave it empty when there is no note.
@@ -203,7 +204,9 @@ def _times_match(reason: str, p: dict, start: str, spans) -> bool:
 def _reason_is_good(reason: str, p: dict) -> bool:
     """Specific enough for the demo: names a person, has a number, 10+ words."""
     names = [m["name"].lower() for m in p["people"]]
-    has_name = not names or any(n in reason.lower() for n in names)
+    words = set(re.findall(r"[a-z']+", reason.lower()))
+    # "Me" is the person using the app, so "your"/"you" counts as naming them.
+    has_name = not names or any(n in reason.lower() if n != "me" else bool(words & {"your", "you"}) for n in names)
     return has_name and bool(re.search(r"\d", reason)) and len(reason.split()) >= 10
 
 

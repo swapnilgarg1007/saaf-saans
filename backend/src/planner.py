@@ -20,6 +20,7 @@ DEFAULT_LATEST = "21:00"
 _T = r"(\d{1,2})(?:[:.](\d{2}))?\s*([ap])?\.?\s*(?:m\b\.?)?"
 _RANGE = re.compile(rf"(?<![\d:]){_T}\s*(?:to|till|until|upto|up to|-|–|—)\s*{_T}", re.I)
 TRAVEL_BUFFER_MIN = 30
+COMMUTE_SHIFT_MIN = 60
 
 
 def _clock(h: int, m: int, mer: str | None) -> int | None:
@@ -145,6 +146,9 @@ def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_befor
         starts.add(usual)
     every = [o for o in (option(s) for s in sorted(starts)) if o]
     candidates = [o for o in every if not clashes(o["_start"], duration, busy)]
+    if plan.get("kind") in NON_SWAPPABLE_KINDS:
+        # A commute is tied to work or school hours: shift it a little, never to the afternoon.
+        candidates = [o for o in candidates if abs(o["_start"] - usual) <= COMMUTE_SHIFT_MIN]
     usual_opt = option(usual)
 
     if not candidates:
@@ -212,17 +216,26 @@ def template_reason(p: dict, status: str, start: str, mention_note: bool | None 
     return _template_reason(p, status, start) + tail
 
 
+def _whose(names: list[str]) -> str:
+    """Possessive for a reason: "Papa's", "Papa and Aarav's", or "your" when the writer said "I"."""
+    if not names:
+        return "this"
+    if [n.lower() for n in names] == ["me"]:
+        return "your"
+    return " and ".join("you" if n.lower() == "me" else n for n in names) + "'s"
+
+
 def _template_reason(p: dict, status: str, start: str) -> str:
-    who = " and ".join(m["name"] for m in p["people"]) or "This plan"
+    who = _whose([m["name"] for m in p["people"]])
     usual = p.get("usual")
     opts = {o["start"]: o for o in p.get("all_options", []) + p["options"]}
     chosen = opts.get(start) or (usual if usual and usual["start"] == start else p["options"][0])
     if status == "kept":
-        return (f"Keep {who}'s {p['activity'].lower()} at {start}: PM2.5 about {chosen['avg_pm2_5']:.0f} µg/m³, "
+        return (f"Keep {who} {p['activity'].lower()} at {start}: PM2.5 about {chosen['avg_pm2_5']:.0f} µg/m³, "
                 f"close to the cleanest time in its window.")
     if status == "moved" and usual:
         drop = round(100 * (usual["avg_pm2_5"] - chosen["avg_pm2_5"]) / usual["avg_pm2_5"])
-        return (f"Move {who}'s {p['activity'].lower()} from {usual['start']} to {start}: "
+        return (f"Move {who} {p['activity'].lower()} from {usual['start']} to {start}: "
                 f"PM2.5 drops from about {usual['avg_pm2_5']:.0f} to {chosen['avg_pm2_5']:.0f} µg/m³ ({drop}% cleaner).")
     if status == "mask":
         return f"Air stays above the safe level all day (about {chosen['avg_pm2_5']:.0f} µg/m³). Wear an N95 mask for {p['activity'].lower()}."

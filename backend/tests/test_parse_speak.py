@@ -140,3 +140,24 @@ def test_speak_validation():
     assert post("/speak", {"plans": []})[0] == 400
     assert post("/speak", {"plans": [{"status": "moved", "suggested_start": "3pm"}]})[0] == 400
     assert post("/speak", {"plans": PLANS, "person": "Nobody"})[0] == 400
+
+
+def test_parsed_commute_gets_a_narrow_window(monkeypatch):
+    day = {"people": [{"name": "Me", "type": "healthy_adult"}],
+           "plans": [{"activity": "Cycle to office", "kind": "commute", "usual_start": "08:45", "duration_min": 30, "people": ["Me"]}]}
+    monkeypatch.setattr(strands, "Agent", fake_parse(day))
+    status, body = post("/parse", {"text": "I cycle to office at 8:45"})
+    assert body["plans"][0]["window"] == {"earliest": "07:45", "latest": "10:15"}
+
+
+def test_voice_speaks_to_me_as_you():
+    plan = {"activity": "Run", "people": ["Me"], "status": "kept", "original_start": "07:00", "suggested_start": "07:00"}
+    assert voice.line_for(plan, "hi").startswith("आप,")
+    assert voice.line_for(plan, "en").startswith("You,")
+
+
+def test_activity_names_are_capitalised(monkeypatch):
+    day = {"people": [{"name": "Papa", "type": "elder"}],
+           "plans": [{"activity": "walk in the park", "kind": "exercise", "usual_start": "07:00", "people": ["Papa"]}]}
+    monkeypatch.setattr(strands, "Agent", fake_parse(day))
+    assert post("/parse", {"text": "Papa walks at 7"})[1]["plans"][0]["activity"] == "Walk in the park"
