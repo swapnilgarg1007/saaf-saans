@@ -188,3 +188,24 @@ def test_agent_choice_after_school_is_kept(monkeypatch):
 
 def test_times_in_text():
     assert agent_mod._times_in("from 6:30 AM to 2 PM, or 16:00") == {390, 840, 960}
+
+
+def test_end_time_written_as_start_is_rejected(monkeypatch):
+    """Live bug: start 15:00 but the reason said 'to 3:45 PM' (the end time)."""
+    monkeypatch.setattr(strands, "Agent", fake_agent([
+        {"id": "a2", "status": "moved", "start": "15:00",
+         "reason": "Shift Papa's morning walk from 7 AM to 3:45 PM, when PM2.5 drops from about 91 to 41."},
+    ]))
+    plans, _ = agent_mod.plan_with_agent(PLANNED, DATE, "Delhi")
+    walk = next(p for p in plans if p["id"] == "a2")
+    assert walk["reason_source"] == "rules"
+
+
+def test_end_time_after_until_is_fine(monkeypatch):
+    monkeypatch.setattr(strands, "Agent", fake_agent([
+        {"id": "a2", "status": "moved", "start": "15:00",
+         "reason": "Move Papa's walk from 7 AM to 3 PM, until 3:45 PM, when PM2.5 drops from about 91 to 41."},
+    ]))
+    plans, _ = agent_mod.plan_with_agent(PLANNED, DATE, "Delhi")
+    walk = next(p for p in plans if p["id"] == "a2")
+    assert walk["reason_source"] == "agent"

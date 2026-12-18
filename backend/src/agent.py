@@ -43,7 +43,7 @@ Never choose a candidate whose verdict is "unsafe" for an outdoor activity; use 
 Also fill "busy" with every busy period the note mentions, in 24-hour HH:MM (for "tuition 5 to 7 PM"
 write 17:00-19:00). Leave it empty when there is no note.
 
-The reason must describe YOUR chosen start time exactly. Style examples (different family, made-up
+The reason must describe YOUR chosen start time exactly. Mention start times only, never when the activity ends. Style examples (different family, made-up
 numbers; never copy their names, times or numbers):
 - "Move Dadi's yoga from 6 AM to 1 PM, when PM2.5 falls from about 120 to 55 — less than half the smog."
 - "Shift Riya's football to 5 PM, after tuition, with PM2.5 near 60 instead of 110 at 7 AM."
@@ -171,15 +171,31 @@ def _clashes(start: str, duration: int, spans: list[tuple[int, int]]) -> bool:
     return any(s0 < z + TRAVEL_BUFFER_MIN and a < s1 for a, z in spans)
 
 
+UNTIL_TIME = re.compile(r"\b(?:until|till|ending at|ends at|finishing at)\s+\d{1,2}(?::\d{2})?(?:\s*[ap]\.?\s*m\b)?", re.I)
+
+
 def _times_match(reason: str, p: dict, start: str, spans) -> bool:
-    """Every time the reason mentions must be the usual time, the chosen time, or from the note."""
-    allowed = {to_minutes(start), to_minutes(start) + p["duration_min"]}
+    """Every time in the reason must be the usual or chosen START, or come from the note.
+
+    An end time is only accepted right after words like "until", so "from 7 AM to 3:45 PM"
+    can't pass when the activity really starts at 3 PM.
+    """
+    allowed = {to_minutes(start)}
     if p.get("usual"):
-        allowed |= {to_minutes(p["usual"]["start"]), to_minutes(p["usual"]["end"])}
+        allowed.add(to_minutes(p["usual"]["start"]))
     allowed |= _times_in(p.get("note") or "")
     for a, z in spans:
         allowed |= {a, z}
-    return _times_in(reason) <= allowed
+    ends = {to_minutes(start) + p["duration_min"]}
+    if p.get("usual"):
+        ends.add(to_minutes(p["usual"]["end"]))
+    until_times = set()
+    for m in UNTIL_TIME.finditer(reason):
+        until_times |= _times_in(m.group(0)) or {int(x) * 60 for x in re.findall(r"\d{1,2}", m.group(0))[:1]}
+    if not until_times <= ends | allowed:
+        return False
+    rest = UNTIL_TIME.sub(" ", reason)
+    return _times_in(rest) <= allowed
 
 
 def _reason_is_good(reason: str, p: dict) -> bool:
