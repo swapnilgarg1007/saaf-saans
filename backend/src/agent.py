@@ -19,29 +19,53 @@ from rules import NON_SWAPPABLE_KINDS, category, verdict
 MODEL_ID = os.environ.get("MODEL_ID", "amazon.nova-lite-v1:0")
 REGION = os.environ.get("BEDROCK_REGION") or os.environ.get("AWS_REGION", "us-east-1")
 
-PLAN_SYSTEM_PROMPT = """You are Saaf Saans, an assistant that plans a family's day around winter smog in India.
-You get each plan with its people, an optional note from the family, and up to three candidate times
-that were already scored with fixed air-quality rules (average PM2.5 in µg/m³, CPCB category, and a
-verdict for the most sensitive person: good, ok or unsafe).
+PLAN_SYSTEM_PROMPT = """You are Saaf Saans. You help Indian families plan their day around winter smog.
 
-For every plan, decide:
-- status: "kept" (usual time is fine), "moved" (pick a candidate time), "indoor_swap" (no outdoor time is
-  safe, so do it indoors), or "mask" (only for commutes that can't move: go at the usual time with an N95).
-- start: must be exactly the usual start or one of the candidate starts. Never invent a time.
-- reason: ONE plain sentence under 30 words that a parent understands. Name the person. Use only numbers
-  that appear in the data you were given (round PM2.5 to whole numbers). No medical claims.
+You get each plan with its people, an optional note from the family, the usual start time, and up to
+three candidate times. Every time was already scored with fixed air-quality rules: average PM2.5 in
+µg/m³, CPCB category, a verdict for the most sensitive person (good, ok, unsafe), and how many percent
+cleaner it is than the usual time.
 
-Respect the family's notes (for example school hours) and avoid giving one person two plans at the
-same time. Prefer the cleanest candidate unless a note or a clash rules it out. Never choose a candidate
-whose verdict is "unsafe" for an outdoor activity; use indoor_swap instead."""
+For every plan decide:
+- status: "kept" (stay at the usual time), "moved" (pick a candidate), "indoor_swap" (no outdoor time is
+  safe, so do it indoors), or "mask" (commutes only: keep the usual time and wear an N95).
+- start: exactly the usual start or one of the candidate starts. Never invent a time.
+- reason: one warm, specific sentence of 15 to 30 words for a parent. It MUST name the person, give the
+  new time, and compare the PM2.5 numbers (usual vs chosen) or the percent cleaner. Use only numbers from
+  the data, rounded to whole numbers. Write times like 7 AM or 3 PM. No medical claims.
+
+Notes are hard constraints. If a note says someone is busy (for example "school from 8 AM to 2 PM"),
+do not choose a time inside that period, and do not start an activity right as it ends: leave at least
+30 minutes to get there. Mention the note in the reason when it changed your choice ("after school").
+Do not give one person two activities at the same time. Otherwise prefer the cleanest candidate.
+Never choose a candidate whose verdict is "unsafe" for an outdoor activity; use indoor_swap instead.
+
+Also fill "busy" with every busy period the note mentions, in 24-hour HH:MM (for "tuition 5 to 7 PM"
+write 17:00-19:00). Leave it empty when there is no note.
+
+The reason must describe YOUR chosen start time exactly. Style examples (different family, made-up
+numbers; never copy their names, times or numbers):
+- "Move Dadi's yoga from 6 AM to 1 PM, when PM2.5 falls from about 120 to 55 — less than half the smog."
+- "Shift Riya's football to 5 PM, after tuition, with PM2.5 near 60 instead of 110 at 7 AM."
+- "Kabir's scooter ride can't move, and 10 AM is the cleanest slot in his window, so wear an N95."
+"""
 
 ASK_SYSTEM_PROMPT = """You are Saaf Saans. Answer the family's follow-up question about today's plan in
-2-3 short sentences. Use the check_time tool to look up the air quality for any time you talk about.
-Only use numbers returned by the tool or present in the plan. Give guidance, not medical advice."""
+2-3 short, friendly sentences, addressed to the family. Use the check_time tool to look up any time you
+talk about. Only use numbers returned by the tool or present in the plan, rounded to whole numbers, and
+write times like 8 AM. Suggest the cleaner alternative when the asked time is worse. Give guidance, not
+medical advice. Reply with the answer only."""
+
+
+class Busy(BaseModel):
+    start: str = Field(description="HH:MM, 24-hour")
+    end: str = Field(description="HH:MM, 24-hour")
 
 
 class Decision(BaseModel):
     id: str
+    busy: list[Busy] = Field(default_factory=list,
+                             description="Times the plan's note says these people are busy, e.g. school 08:00-14:00. Empty if no note.")
     status: Literal["kept", "moved", "indoor_swap", "mask"]
     start: str = Field(description="HH:MM, the usual start or one of the candidate starts")
     reason: str
@@ -66,14 +90,32 @@ def _agent_view(planned: dict) -> list[dict]:
             "id": p["id"], "activity": p["activity"], "kind": p["kind"], "note": p["note"],
             "people": [f"{m['name']} ({m['label']})" for m in p["people"]],
             "duration_min": p["duration_min"],
-            "usual": p["usual"], "candidates": p["options"],
+            "usual": p["usual"],
+            "candidates": [{**o, "pct_cleaner_than_usual": _pct(p.get("usual"), o)} for o in p["options"]],
             "rule_default": p["default"],
         })
     return view
 
 
+def _pct(usual: dict | None, o: dict) -> int | None:
+    if not usual or not usual["avg_pm2_5"]:
+        return None
+    return round(100 * (usual["avg_pm2_5"] - o["avg_pm2_5"]) / usual["avg_pm2_5"])
+
+
+THINKING_RE = re.compile(r"<thinking>.*?</thinking>", re.S | re.I)
+
+
+def clean_text(text: str) -> str:
+    """Remove the model's <thinking> blocks and stray tags."""
+    text = THINKING_RE.sub("", text or "")
+    text = re.sub(r"</?(thinking|response|answer)>", "", text, flags=re.I)
+    return " ".join(text.split())
+
+
 def _allowed_numbers(p: dict) -> set[str]:
-    nums = {"2", "5", "2.5", "95", "1", "0"}  # PM2.5, N95, "one"
+    nums = {"2", "5", "2.5", "95", "1", "0", "30"}  # PM2.5, N95, "one", 30-minute buffer
+    nums.update(re.findall(r"\d+", p.get("note") or ""))  # times the family wrote in the note
     for o in [p.get("usual")] + p["options"]:
         if not o:
             continue
@@ -93,6 +135,60 @@ def _allowed_numbers(p: dict) -> set[str]:
     return nums
 
 
+TIME_12H = re.compile(r"\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s*m\b", re.I)
+TIME_24H = re.compile(r"\b(\d{1,2}):(\d{2})\b(?!\s*[ap]\.?\s*m)", re.I)
+
+
+def _times_in(text: str) -> set[int]:
+    """All clock times mentioned in a text, as minutes after midnight."""
+    out = set()
+    for h, m, ap in TIME_12H.findall(text or ""):
+        h = int(h) % 12 + (12 if ap.lower() == "p" else 0)
+        out.add(h * 60 + int(m or 0))
+    for h, m in TIME_24H.findall(TIME_12H.sub(" ", text or "")):
+        out.add(int(h) * 60 + int(m))
+    return out
+
+
+def _parse_busy(busy) -> list[tuple[int, int]]:
+    spans = []
+    for b in busy or []:
+        try:
+            a, z = to_minutes(b.start), to_minutes(b.end)
+        except Exception:
+            continue
+        if 0 <= a < z <= 24 * 60:
+            spans.append((a, z))
+    return spans
+
+
+TRAVEL_BUFFER_MIN = 30
+
+
+def _clashes(start: str, duration: int, spans: list[tuple[int, int]]) -> bool:
+    s0 = to_minutes(start)
+    s1 = s0 + duration
+    return any(s0 < z + TRAVEL_BUFFER_MIN and a < s1 for a, z in spans)
+
+
+def _times_match(reason: str, p: dict, start: str, spans) -> bool:
+    """Every time the reason mentions must be the usual time, the chosen time, or from the note."""
+    allowed = {to_minutes(start), to_minutes(start) + p["duration_min"]}
+    if p.get("usual"):
+        allowed |= {to_minutes(p["usual"]["start"]), to_minutes(p["usual"]["end"])}
+    allowed |= _times_in(p.get("note") or "")
+    for a, z in spans:
+        allowed |= {a, z}
+    return _times_in(reason) <= allowed
+
+
+def _reason_is_good(reason: str, p: dict) -> bool:
+    """Specific enough for the demo: names a person, has a number, 10+ words."""
+    names = [m["name"].lower() for m in p["people"]]
+    has_name = not names or any(n in reason.lower() for n in names)
+    return has_name and bool(re.search(r"\d", reason)) and len(reason.split()) >= 10
+
+
 def _reason_is_grounded(reason: str, p: dict) -> bool:
     found = re.findall(r"\d+(?:\.\d+)?", reason)
     allowed = _allowed_numbers(p)
@@ -100,7 +196,7 @@ def _reason_is_grounded(reason: str, p: dict) -> bool:
 
 
 def _finalise(p: dict, status: str, start: str, reason: str, agent_used: bool) -> dict:
-    opts = {o["start"]: o for o in p["options"]}
+    opts = {o["start"]: o for o in p.get("all_options", []) + p["options"]}
     if p.get("usual"):
         opts.setdefault(p["usual"]["start"], p["usual"])
     chosen = opts[start]
@@ -163,6 +259,20 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
         d = decisions.get(p["id"])
         valid_starts = {o["start"] for o in p["options"]} | ({p["usual"]["start"]} if p.get("usual") else set())
         default = p["default"]
+        spans = _parse_busy(d.busy) if d else []
+        if spans and p.get("note"):
+            # The agent read the note; the code makes sure no activity lands in a busy period.
+            free = [o for o in p.get("all_options", p["options"]) if not _clashes(o["start"], p["duration_min"], spans) and o["verdict"] != "unsafe"]
+            if d.start in valid_starts and _clashes(d.start, p["duration_min"], spans):
+                if free:
+                    best = min(free, key=lambda o: o["avg_pm2_5"])
+                    reason = (template_reason(p, "moved", best["start"])
+                              + f" This fits around: {p['note'][:80]}.")
+                    out.append(_finalise(p, "moved", best["start"], reason, False))
+                else:
+                    out.append(_finalise(p, "indoor_swap", default["start"],
+                                         template_reason(p, "indoor_swap", default["start"]), False))
+                continue
         if not d or d.start not in valid_starts or not _status_is_consistent(p, d.status, d.start):
             out.append(_finalise(p, default["status"], default["start"],
                                  template_reason(p, default["status"], default["start"]), False))
@@ -174,8 +284,9 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
             status, start = default["status"], default["start"]
             out.append(_finalise(p, status, start, template_reason(p, status, start), False))
             continue
-        reason, from_agent = d.reason.strip(), True
-        if not _reason_is_grounded(reason, p):
+        reason, from_agent = clean_text(d.reason), True
+        if (not _reason_is_grounded(reason, p) or not _reason_is_good(reason, p)
+                or not _times_match(reason, p, d.start, spans)):
             reason, from_agent = template_reason(p, status, d.start), False
         out.append(_finalise(p, status, d.start, reason, from_agent))
     return out, True
@@ -213,4 +324,4 @@ def answer_question(question: str, planned: dict, hourly: dict[int, float], fina
     agent = Agent(model=_model(), system_prompt=ASK_SYSTEM_PROMPT, tools=[check_time], callback_handler=None)
     result = agent(f"Today's plan: {json.dumps(summary, ensure_ascii=False)}\n"
                    f"Timeline: {json.dumps(planned['timeline'])}\nQuestion: {question}")
-    return str(result).strip()
+    return clean_text(str(result)) or "Sorry, I couldn't work that out. The plan above is still valid."

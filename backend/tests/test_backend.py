@@ -129,3 +129,62 @@ def test_frontend_mock_matches_the_real_response():
     status, real = post("/plan", {**REQ, "replay": True, "no_agent": True})
     assert status == 200 and real == mock
     assert real["plans"][1]["original_avg_pm2_5"] == 90.8
+
+
+def test_vague_agent_reason_is_replaced(monkeypatch):
+    monkeypatch.setattr(strands, "Agent", fake_agent([
+        {"id": "a2", "status": "moved", "start": "15:00", "reason": "Safe air quality at 41 PM2.5"},
+    ]))
+    plans, _ = agent_mod.plan_with_agent(PLANNED, DATE, "Delhi")
+    walk = next(p for p in plans if p["id"] == "a2")
+    assert walk["reason_source"] == "rules" and "Papa" in walk["reason"]
+
+
+def test_note_numbers_are_allowed(monkeypatch):
+    monkeypatch.setattr(strands, "Agent", fake_agent([
+        {"id": "a1", "status": "moved", "start": "16:00",
+         "reason": "Shift Aarav's cricket to 4 PM, after school ends at 2 PM, with PM2.5 near 52 instead of 88."},
+    ]))
+    plans, _ = agent_mod.plan_with_agent(PLANNED, DATE, "Delhi")
+    cricket = next(p for p in plans if p["id"] == "a1")
+    assert cricket["reason_source"] == "agent"
+
+
+def test_thinking_tags_are_removed():
+    assert agent_mod.clean_text("<thinking>secret</thinking>\n\nPapa, go at 3 PM.") == "Papa, go at 3 PM."
+
+
+def test_reason_with_wrong_time_is_replaced(monkeypatch):
+    """The model once copied an example: start 14:00 but the reason said 4 PM."""
+    monkeypatch.setattr(strands, "Agent", fake_agent([
+        {"id": "a2", "status": "moved", "start": "15:00",
+         "reason": "Move Papa's walk from 7 AM to 4 PM, when PM2.5 falls from about 91 to 41."},
+    ]))
+    plans, _ = agent_mod.plan_with_agent(PLANNED, DATE, "Delhi")
+    walk = next(p for p in plans if p["id"] == "a2")
+    assert walk["reason_source"] == "rules" and "15:00" in walk["reason"]
+
+
+def test_busy_time_from_note_is_enforced(monkeypatch):
+    """The agent reads 'school 8 AM to 2 PM'; the code never lets cricket start inside it or right after."""
+    monkeypatch.setattr(strands, "Agent", fake_agent([
+        {"id": "a1", "busy": [{"start": "08:00", "end": "14:00"}], "status": "moved", "start": "14:00",
+         "reason": "Move Aarav's cricket practice from 6:30 AM to 2 PM, when PM2.5 drops from about 88 to 42."},
+    ]))
+    plans, _ = agent_mod.plan_with_agent(PLANNED, DATE, "Delhi")
+    cricket = next(p for p in plans if p["id"] == "a1")
+    assert cricket["suggested_start"] >= "14:30" and "school" in cricket["reason"].lower()
+
+
+def test_agent_choice_after_school_is_kept(monkeypatch):
+    monkeypatch.setattr(strands, "Agent", fake_agent([
+        {"id": "a1", "busy": [{"start": "08:00", "end": "14:00"}], "status": "moved", "start": "16:00",
+         "reason": "Shift Aarav's cricket to 4 PM, after school, with PM2.5 near 52 instead of 88 at 6:30 AM."},
+    ]))
+    plans, _ = agent_mod.plan_with_agent(PLANNED, DATE, "Delhi")
+    cricket = next(p for p in plans if p["id"] == "a1")
+    assert cricket["suggested_start"] == "16:00" and cricket["reason_source"] == "agent"
+
+
+def test_times_in_text():
+    assert agent_mod._times_in("from 6:30 AM to 2 PM, or 16:00") == {390, 840, 960}

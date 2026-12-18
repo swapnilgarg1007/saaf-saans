@@ -115,6 +115,7 @@ def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float]) -> dict:
         "window": {"earliest": to_hhmm(earliest), "latest": to_hhmm(latest_end)},
         "usual": clean(usual_opt),
         "options": [clean(o) for o in options],
+        "all_options": [clean(o) for o in candidates],
         "default": {"status": status, "start": choice["start"], "end": choice["end"],
                     "avg_pm2_5": choice["avg_pm2_5"], "drop_pct": drop_pct},
     }
@@ -132,10 +133,11 @@ def template_reason(p: dict, status: str, start: str) -> str:
     """Plain reason used when the AI agent is unavailable."""
     who = " and ".join(m["name"] for m in p["people"]) or "This plan"
     usual = p.get("usual")
-    opts = {o["start"]: o for o in p["options"]}
+    opts = {o["start"]: o for o in p.get("all_options", []) + p["options"]}
     chosen = opts.get(start) or (usual if usual and usual["start"] == start else p["options"][0])
     if status == "kept":
-        return f"Keep {p['activity']} at {start}: PM2.5 about {chosen['avg_pm2_5']:.0f} µg/m³, close to the cleanest time in its window."
+        return (f"Keep {who}'s {p['activity'].lower()} at {start}: PM2.5 about {chosen['avg_pm2_5']:.0f} µg/m³, "
+                f"close to the cleanest time in its window.")
     if status == "moved" and usual:
         drop = round(100 * (usual["avg_pm2_5"] - chosen["avg_pm2_5"]) / usual["avg_pm2_5"])
         return (f"Move {who}'s {p['activity'].lower()} from {usual['start']} to {start}: "
