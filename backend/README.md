@@ -14,7 +14,7 @@ A Python 3.12 Lambda behind an API Gateway HTTP API, deployed with the SAM CLI.
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r src\requirements.txt pytest
+pip install -r requirements.txt pytest
 
 python -m pytest -q tests            # 10 offline tests
 python run_local.py --no-agent       # rules only, saved forecast: no AWS or internet needed
@@ -45,6 +45,7 @@ $env:BEDROCK_REGION="us-east-1"; $env:MODEL_ID="amazon.nova-lite-v1:0"
 ## Deploy
 
 ```powershell
+.\build_layer.ps1     # Linux packages for Lambda (needed on Windows)
 sam build
 sam deploy --guided      # stack name: saaf-saans, region: your project's region, accept the defaults
 ```

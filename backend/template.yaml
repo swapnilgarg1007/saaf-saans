@@ -25,6 +25,14 @@ Globals:
     MemorySize: 1024
 
 Resources:
+  DepsLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      Description: Strands Agents SDK and its dependencies, Linux builds (made by build_layer.ps1)
+      ContentUri: layer/
+      CompatibleRuntimes: [python3.12]
+      CompatibleArchitectures: [x86_64]
+
   PlansTable:
     Type: AWS::Serverless::SimpleTable
     Properties:
@@ -45,6 +53,8 @@ Resources:
     Properties:
       CodeUri: src/
       Handler: handler.lambda_handler
+      Layers:
+        - !Ref DepsLayer
       Description: Fetches the forecast, scores each hour with fixed rules, and runs the Strands agent
       Environment:
         Variables:

@@ -20,7 +20,7 @@ Frontend and backend together, with the live forecast and fixed rules. First ter
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r src\requirements.txt pytest
+pip install -r requirements.txt pytest
 python local_server.py --no-agent    # http://localhost:8000
 ```
 
@@ -41,11 +41,12 @@ cd ..\frontend;  npm test;  npm run build
 
 ## Deploy
 
-1. Backend, from `backend`. Use region `us-east-1` and accept the default `ModelId`:
+1. Backend, from `backend`. Use your project region (`ap-southeast-2`) and accept the default `ModelId`:
 
    ```powershell
+   .\build_layer.ps1   # Linux packages for Lambda
    sam build
-   sam deploy --guided --region us-east-1
+   sam deploy --guided --region ap-southeast-2
    ```
 
    Answer `y` when it warns that the two API routes have no authorization. Copy the `ApiUrl` it prints.
