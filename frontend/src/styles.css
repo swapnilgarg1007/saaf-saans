@@ -171,7 +171,7 @@ summary { cursor: pointer; font-weight: 600; padding: 0.5rem 0; width: fit-conte
 details li { padding: 0.25rem 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 0; }
 details b { min-width: 11.500rem; font-weight: 600; }
 
-.chat { background: var(--haze); border-radius: 10px; padding: 1.2rem 1.25rem; display: grid; gap: 0.8rem; }
+.chat { background: var(--haze); border-radius: 10px; padding: 1.2rem 1.25rem; display: grid; gap: 0.8rem; position: sticky; top: 1rem; }
 .thread { display: grid; gap: 0.55rem; }
 .thread:empty { display: none; }
 .message { padding: 0.5rem 0.8rem; border-radius: 10px; width: fit-content; max-width: 94%; overflow-wrap: anywhere; white-space: pre-line; }
@@ -203,4 +203,168 @@ details b { min-width: 11.500rem; font-weight: 600; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---------- Landing: hero with the smog sky ---------- */
+.hero { margin: 2.4rem 0 1.2rem; }
+.hero-text { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1rem 3rem; align-items: end; }
+.hero-title {
+  font-size: clamp(2.35rem, 6.2vw, 4.4rem); font-weight: 780; font-stretch: 125%;
+  line-height: 0.98; letter-spacing: -0.03em; color: var(--night); max-width: 13ch; text-wrap: balance;
+}
+.hero-lede { font-size: 1.18rem; line-height: 1.45; max-width: 44ch; color: var(--ink); padding-bottom: 0.3rem; }
+
+.sky { margin: 1.4rem 0 0; }
+.sky-chart { position: relative; aspect-ratio: 1000 / 230; margin-top: 3.4rem; }
+.sky-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sky-arc { stroke-dashoffset: 0; animation: sky-draw 1.5s cubic-bezier(0.55, 0, 0.2, 1) 0.6s both; }
+@keyframes sky-draw { from { stroke-dashoffset: 1; } }
+.sky-ghost, .sky-dot { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; }
+.sky-ghost { width: 22px; height: 22px; border: 2.5px dashed var(--ink); background: color-mix(in srgb, var(--mist) 70%, transparent); }
+.sky-dot { width: 24px; height: 24px; border: 3px solid var(--ink); background: var(--clear); animation: sky-land 0.35s ease-out 1.95s both; }
+@keyframes sky-land { from { transform: translate(-50%, -50%) scale(0); } }
+.sky-label { position: absolute; transform: translate(-50%, calc(-100% - 18px)); display: grid; text-align: center; line-height: 1.2; font-size: 0.95rem; white-space: nowrap; }
+.sky-label b { font-weight: 700; font-size: 1.02rem; }
+.sky-label-to { transform: translate(-50%, 22px); }
+.sky-ticks { position: relative; height: 1.4rem; margin-top: 0.35rem; font-size: 0.88rem; color: var(--slate); border-top: 1px solid var(--line); }
+.sky-ticks span { position: absolute; top: 0.2rem; transform: translateX(-50%); white-space: nowrap; }
+.sky-ticks span:first-child { transform: none; }
+.sky-ticks span:last-child { transform: translateX(-100%); }
+.sky figcaption { margin-top: 0.6rem; color: var(--slate); font-size: 0.97rem; max-width: 70ch; }
+
+/* ---------- Describe your day ---------- */
+.describe {
+  margin-top: 2rem; background: var(--clear); border: 2px solid var(--night); border-radius: 10px;
+  padding: 1.2rem 1.35rem 1.3rem; display: grid; gap: 0.75rem;
+}
+.describe-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem 1rem; flex-wrap: wrap; }
+.describe h2 { font-size: 1.35rem; font-weight: 700; line-height: 1.2; }
+.describe textarea {
+  width: 100%; min-height: 6.2rem; resize: vertical; font: inherit; font-size: 1.14rem; line-height: 1.45;
+  padding: 0.65rem 0.85rem; color: var(--ink); background: var(--haze); border: 1px solid #71889a; border-radius: 6px;
+}
+.describe-actions { display: flex; align-items: center; gap: 0.6rem 1.2rem; flex-wrap: wrap; }
+.describe-actions .button-main { padding-inline: 1.6rem; }
+.describe-actions .note { flex: 1 1 20rem; }
+.filled { font-weight: 650; color: var(--night); }
+.button-link {
+  background: none; border: 0; padding: 0.3rem 0; min-height: 44px; cursor: pointer;
+  color: var(--night); font-weight: 650; text-decoration: underline; text-underline-offset: 3px;
+}
+.button-link:not(:disabled):hover { text-decoration-thickness: 2px; }
+
+.manual { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.4rem 1rem; margin: 2.3rem 0 1rem; scroll-margin-top: 1rem; }
+.manual h2 { font-size: 1.35rem; font-weight: 700; }
+.manual .button-quiet { margin-left: auto; align-self: center; }
+
+/* Loading: five haze columns breathing, like the smog chart */
+.haze-loader { display: inline-flex; align-items: end; gap: 3px; height: 18px; margin-right: 0.55rem; vertical-align: -2px; }
+.haze-loader i { width: 5px; border-radius: 2px; background: var(--slate); animation: haze 0.9s ease-in-out infinite alternate; }
+.haze-loader i:nth-child(1) { animation-delay: -0.8s; }
+.haze-loader i:nth-child(2) { animation-delay: -0.6s; }
+.haze-loader i:nth-child(3) { animation-delay: -0.4s; }
+.haze-loader i:nth-child(4) { animation-delay: -0.2s; }
+@keyframes haze { from { height: 4px; } to { height: 18px; } }
+
+/* ---------- Results: hear the plan ---------- */
+.listen {
+  margin-top: 1.2rem; background: var(--night); color: #fff; border-radius: 10px; padding: 1rem 1.25rem;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0.8rem 1.2rem;
+}
+.listen h3 { font-size: 1.12rem; font-weight: 700; }
+.listen-text p { font-size: 0.94rem; color: #c9d6df; }
+.segmented { display: inline-flex; border: 1.5px solid #fff; border-radius: 6px; overflow: hidden; justify-self: start; }
+.segmented label { position: relative; cursor: pointer; }
+.segmented input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.segmented span { display: block; padding: 0.45rem 0.9rem; min-height: 40px; font-weight: 600; }
+.segmented input:checked + span { background: #fff; color: var(--night); }
+.segmented input:focus-visible + span { outline: 3px solid #fff; outline-offset: -5px; }
+.listen .voice { display: contents; }
+.listen .caption { grid-column: 1 / -1; border-left-color: #8fa6b6; }
+.listen .caption p { color: #f1f5f8; }
+.listen .caption .note { color: #c9d6df; }
+.listen .button-voice { background: #fff; color: var(--night); border-color: #fff; }
+.listen .button-voice.playing { background: var(--clear); }
+.listen :focus-visible { outline-color: #fff; }
+
+.button-voice {
+  display: inline-flex; align-items: center; gap: 0.45rem; min-height: 44px; cursor: pointer; white-space: nowrap;
+  border: 1.5px solid var(--night); border-radius: 22px; padding: 0.3rem 1rem 0.3rem 0.8rem;
+  background: var(--clear); color: var(--night); font-weight: 650;
+}
+.button-voice:not(:disabled):hover { background: var(--haze); }
+.button-voice.playing { background: var(--night); color: #fff; }
+.voice-card { margin-top: 0.3rem; }
+.caption { margin-top: 0.55rem; border-left: 3px solid var(--line); padding-left: 0.75rem; display: grid; gap: 0.2rem; max-width: 52ch; }
+.caption p { font-size: 1.02rem; line-height: 1.5; }
+.caption [lang="hi"] { font-family: "Anek Latin Variable", "Nirmala UI", "Noto Sans Devanagari", "Mangal", sans-serif; font-size: 1.08rem; }
+
+/* ---------- Results: usual time vs new time ---------- */
+.compare { display: grid; gap: 0.3rem; max-width: 30rem; margin: 0.15rem 0 0.7rem; }
+.compare-row { display: grid; grid-template-columns: 4.8rem minmax(0, 1fr) 7.6rem; align-items: center; gap: 0.6rem; font-size: 0.97rem; }
+.compare-time { color: var(--slate); font-weight: 600; }
+.compare-new .compare-time { color: var(--ink); }
+.compare-track { height: 12px; background: #e1e8ed; border-radius: 3px; overflow: hidden; }
+.compare-bar { display: block; height: 100%; width: calc(var(--w) * 100%); background: var(--air); border-radius: 3px; }
+.compare-new .compare-bar { animation: shrink 0.9s cubic-bezier(0.5, 0, 0.15, 1) 0.5s both; }
+@keyframes shrink { from { width: calc(var(--from-w, 1) * 100%); } }
+.compare-value { font-weight: 700; white-space: nowrap; }
+.compare-value small { font-size: 0.88rem; font-weight: 500; color: var(--slate); margin-left: 0.15rem; }
+.compare-drop { font-weight: 700; color: var(--night); font-size: 0.97rem; }
+
+@media (max-width: 800px) {
+  .hero-text { grid-template-columns: minmax(0, 1fr); }
+  .listen { grid-template-columns: minmax(0, 1fr) auto; }
+  .listen-text { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .hero { margin-top: 1.6rem; }
+  .hero-lede { font-size: 1.06rem; }
+  .sky-chart { margin-top: 3rem; }
+  .sky-label { font-size: 0.8rem; }
+  .sky-label b { font-size: 0.86rem; }
+  .describe { padding: 1rem; }
+  .describe textarea { font-size: 1.04rem; }
+  .describe-actions .button-main { width: 100%; }
+  .manual .button-quiet { margin-left: 0; width: 100%; }
+  .listen { grid-template-columns: minmax(0, 1fr); }
+  .listen .button-voice, .segmented { justify-self: start; }
+  .compare-row { grid-template-columns: 3.9rem minmax(0, 1fr) 6.6rem; font-size: 0.92rem; }
+  .sky-chart { aspect-ratio: 1000 / 420; }
+  .sky-label-to { transform: translate(16px, -50%); text-align: left; }
+}
+@media (max-width: 800px) { .chat { position: static; } }
+
+/* ---------- Opening a shared plan ---------- */
+.opening { min-height: 40vh; display: grid; place-items: center; font-size: 1.15rem; }
+.notice-top { margin-top: 1.4rem; }
+
+/* ---------- After the text is read: plan straight away ---------- */
+.filled-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem 1.2rem; }
+
+/* ---------- Results: send it to the family ---------- */
+.share {
+  margin-top: 0.8rem; border: 2px solid var(--night); border-radius: 10px; padding: 0.9rem 1.25rem;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.8rem 1.4rem; background: var(--clear);
+}
+.share h3 { font-size: 1.12rem; font-weight: 700; }
+.share-text p { font-size: 0.94rem; color: var(--slate); }
+.share-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+a.button-main { display: inline-flex; align-items: center; text-decoration: none; border-radius: 6px; min-height: 44px; }
+a.button-main:hover { background: var(--ink); }
+
+/* ---------- How it works: the real sequence behind "Plan my day" ---------- */
+.how { margin-top: 3rem; padding-top: 1.4rem; border-top: 2px solid var(--night); }
+.how h2 { font-size: 1.35rem; font-weight: 700; }
+.how-steps { counter-reset: how; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.2rem 1.6rem; margin: 1rem 0 1.1rem; }
+.how-steps li { counter-increment: how; display: grid; align-content: start; gap: 0.3rem; }
+.how-steps li::before { content: counter(how); font-size: 2.2rem; font-weight: 780; font-stretch: 125%; line-height: 1; color: var(--night); }
+.how-steps h3 { font-size: 1.04rem; font-weight: 700; line-height: 1.25; }
+.how-steps p { font-size: 0.97rem; color: var(--ink); }
+
+@media (max-width: 900px) { .how-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .how-steps { grid-template-columns: minmax(0, 1fr); }
+  .share-actions, .share-actions > * { width: 100%; justify-content: center; }
+  .filled-row .button-main { width: 100%; }
 }

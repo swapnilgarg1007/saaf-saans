@@ -1,10 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IS_MOCK } from "../api.js";
 import { summarise } from "../lib/summary.js";
 import { formatDate } from "../lib/time.js";
 import AskChat from "./AskChat.jsx";
 import PlanCard from "./PlanCard.jsx";
+import ShareBar from "./ShareBar.jsx";
 import Timeline from "./Timeline.jsx";
+import VoiceButton from "./VoiceButton.jsx";
 
 /** Say so plainly whenever the numbers aren't the live forecast the user asked for. */
 function forecastNotice(request, result) {
@@ -18,14 +20,16 @@ function forecastNotice(request, result) {
   return "";
 }
 
-export default function Results({ request, result, onEdit }) {
+export default function Results({ request, result, onEdit, shared = false, expiresAt }) {
   const heading = useRef(null);
   useEffect(() => {
     heading.current.focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
   }, []);
 
+  const [lang, setLang] = useState("hi");
   const notice = forecastNotice(request, result);
+  const scored = result.plans.filter((p) => !p.error);
   const names = Object.fromEntries(request.plans.map((p) => [p.id, p.activity]));
   const byAgent = result.plans.some((p) => p.reason_source === "agent");
 
@@ -41,9 +45,36 @@ export default function Results({ request, result, onEdit }) {
           </p>
         </div>
         <button type="button" className="button-quiet" onClick={onEdit}>
-          Edit plans
+          {shared ? "Plan your own day" : "Edit plans"}
         </button>
       </div>
+      {shared && (
+        <p className="notice" role="status">
+          Someone in your family shared this plan with you.
+          {expiresAt ? ` It's kept until ${new Date(expiresAt * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}.` : ""}
+        </p>
+      )}
+      {scored.length > 0 && (
+        <div className="listen">
+          <div className="listen-text">
+            <h3>Hear the plan</h3>
+            <p>For family members who'd rather listen than read. Spoken by Amazon Polly.</p>
+          </div>
+          <div className="segmented" role="radiogroup" aria-label="Voice language">
+            {[
+              ["hi", "हिंदी"],
+              ["en", "English"],
+            ].map(([value, label]) => (
+              <label key={value}>
+                <input type="radio" name="voice-lang" value={value} checked={lang === value} onChange={() => setLang(value)} />
+                <span lang={value}>{label}</span>
+              </label>
+            ))}
+          </div>
+          <VoiceButton plans={scored} lang={lang} label="Play for the whole family" className="voice-family" />
+        </div>
+      )}
+      {!shared && result.share_id && <ShareBar result={result} />}
       {notice && (
         <p className="notice" role="status">
           {notice}
@@ -54,7 +85,7 @@ export default function Results({ request, result, onEdit }) {
         <section aria-label="Your plans">
           <ul className="cards">
             {result.plans.map((p) => (
-              <PlanCard key={p.id} plan={p} activity={names[p.id] || "Plan"} />
+              <PlanCard key={p.id} plan={p} activity={names[p.id] || "Plan"} plans={scored} lang={lang} />
             ))}
           </ul>
           <p className="note">

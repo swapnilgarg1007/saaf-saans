@@ -5,7 +5,8 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function mockPlan() {
   await wait(1200);
-  return structuredClone(response);
+  // "demo" opens mockShared(), so the share flow works without a backend.
+  return { ...structuredClone(response), share_id: "demo" };
 }
 
 export async function mockAsk(question) {
@@ -18,4 +19,36 @@ export async function mockAsk(question) {
     return "Better not. At 8 AM PM2.5 is forecast at about 93 µg/m³, which is Poor and above Papa's limit of 60. 3 PM is the better time, at about 41.";
   }
   return "Mock mode only has answers for the two suggested questions. Connect the backend to ask anything.";
+}
+
+export async function mockParse() {
+  await wait(900);
+  const sample = (await import("./sample-request.json")).default;
+  return { people: structuredClone(sample.people), plans: structuredClone(sample.plans), warnings: [] };
+}
+
+const MOCK_LINES = {
+  hi: {
+    Papa: "नमस्ते! आज की साफ़ साँस योजना। Papa, आज Morning walk सुबह 7 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 55 प्रतिशत साफ़ होगी। अपना ध्यान रखिए।",
+    Aarav: "नमस्ते! आज की साफ़ साँस योजना। Aarav, आज Cricket practice सुबह साढ़े 6 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 52 प्रतिशत साफ़ होगी। अपना ध्यान रखिए।",
+    Meera: "नमस्ते! आज की साफ़ साँस योजना। Meera, Bike commute सुबह 9 बजे ही रखिए। आज यही सबसे अच्छा समय है। अपना ध्यान रखिए।",
+  },
+  en: {
+    Papa: "Hello! Here is today's Saaf Saans plan. Papa, today please do your morning walk at 3 PM instead of 7 AM. The air will be about 55 percent cleaner. Take care.",
+    Aarav: "Hello! Here is today's Saaf Saans plan. Aarav, today please do your cricket practice at 3 PM instead of 6:30 AM. The air will be about 52 percent cleaner. Take care.",
+    Meera: "Hello! Here is today's Saaf Saans plan. Meera, keep your bike commute at 9 AM. It's the best time today. Take care.",
+  },
+};
+
+export async function mockSpeak(person, lang = "hi") {
+  await wait(600);
+  const lines = MOCK_LINES[lang] || MOCK_LINES.hi;
+  const text = person ? lines[person] || Object.values(lines)[0] : Object.values(lines).join(" ");
+  return { text, audio_base64: null, content_type: null, error: "Voice plays with the live API. This is the text it would read." };
+}
+
+export async function mockShared() {
+  await wait(500);
+  const request = structuredClone((await import("./sample-request.json")).default);
+  return { request: { ...request, replay: false }, result: structuredClone(response), expires_at: Math.floor(Date.now() / 1000) + 7 * 86400 };
 }

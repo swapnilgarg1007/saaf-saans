@@ -41,6 +41,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
+    do_GET = _run
     do_POST = _run
     do_OPTIONS = _run
 

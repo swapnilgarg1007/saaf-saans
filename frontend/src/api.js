@@ -37,9 +37,54 @@ async function post(path, body) {
   return data;
 }
 
+async function get(path) {
+  let response;
+  let data;
+  try {
+    response = await fetch(`${API_URL}${path}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    data = await response.json().catch(() => null);
+  } catch {
+    throw new ApiError("Can't reach Saaf Saans. Check your internet connection and try again.");
+  }
+  if (!response.ok || !data) throw new ApiError(data?.error || "Couldn't open this plan.");
+  return data;
+}
+
+/** Load the libraries on the server while the family fills in the form, so planning is quick. */
+export function warmUp() {
+  if (IS_MOCK) return;
+  fetch(`${API_URL}/warm`, { mode: "no-cors" }).catch(() => {});
+}
+
+/** A plan someone shared: { request, result, expires_at }. */
+export async function getShared(id) {
+  if (IS_MOCK) return (await import("./mock/index.js")).mockShared();
+  return get(`/shared/${encodeURIComponent(id)}`);
+}
+
 export async function planDay(request) {
   if (IS_MOCK) return (await import("./mock/index.js")).mockPlan();
   return post("/plan", request);
+}
+
+/** Plain words -> { people, plans, warnings } in the /plan request shape. */
+export async function parseDay(text) {
+  if (IS_MOCK) return (await import("./mock/index.js")).mockParse(text);
+  try {
+    return await post("/parse", { text });
+  } catch (e) {
+    // 503 means the model is busy; the form still works.
+    if (e.retryWithoutAgent) throw new ApiError("Couldn't read that right now. Fill in the form below instead.");
+    throw e;
+  }
+}
+
+/** Voice briefing: { text, audio_base64, content_type, error? }. Leave out `person` for the whole family. */
+export async function speak(plans, person, lang) {
+  if (IS_MOCK) return (await import("./mock/index.js")).mockSpeak(person, lang);
+  const body = { plans, lang };
+  if (person) body.person = person;
+  return post("/speak", body);
 }
 
 export async function ask(request, plans, question) {

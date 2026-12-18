@@ -9,7 +9,7 @@ export default function Footer({ result }) {
         <a href="https://atmosphere.copernicus.eu/">Copernicus Atmosphere Monitoring Service (CAMS)</a>
       </p>
       {result && <p>Source: {result.source}</p>}
-      <p>Built on AWS: Bedrock (Nova Lite), Strands Agents, Lambda, API Gateway, DynamoDB, Amplify</p>
+      <p>Built on AWS: Amazon Bedrock (Nova Lite), Strands Agents, Amazon Polly, AWS Lambda, Amazon API Gateway, Amazon DynamoDB, AWS Amplify</p>
     </footer>
   );
 }

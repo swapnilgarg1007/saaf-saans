@@ -52,14 +52,14 @@ def test_planner_moves_walk_to_afternoon():
 
 def test_agent_choice_respecting_note_is_accepted(monkeypatch):
     monkeypatch.setattr(strands, "Agent", fake_agent([
-        {"id": "a1", "status": "moved", "start": "16:00", "reason": "Move Aarav's cricket to 16:00, after school: PM2.5 about 52 instead of 88."},
+        {"id": "a1", "status": "moved", "start": "15:00", "reason": "Move Aarav's cricket to 15:00, after school: PM2.5 about 42 instead of 88."},
         {"id": "a2", "status": "moved", "start": "15:00", "reason": "Move Papa's walk to 15:00, when PM2.5 falls from 91 to 41."},
         {"id": "a3", "status": "kept", "start": "09:00", "reason": "Meera's commute can't move much, and 09:00 is the cleanest slot in her window."},
     ]))
     plans, used = agent_mod.plan_with_agent(PLANNED, DATE, "Delhi")
     assert used
     cricket = next(p for p in plans if p["id"] == "a1")
-    assert cricket["suggested_start"] == "16:00" and cricket["reason_source"] == "agent"
+    assert cricket["suggested_start"] == "15:00" and cricket["reason_source"] == "agent"
 
 
 def test_invented_time_falls_back(monkeypatch):
@@ -68,7 +68,8 @@ def test_invented_time_falls_back(monkeypatch):
     ]))
     plans, _ = agent_mod.plan_with_agent(PLANNED, DATE, "Delhi")
     cricket = next(p for p in plans if p["id"] == "a1")
-    assert cricket["suggested_start"] == "14:00" and cricket["reason_source"] == "rules"
+    assert cricket["suggested_start"] == "15:00" and cricket["reason_source"] == "rules"
+    assert "school" in cricket["reason"]  # the rules read the note too
 
 
 def test_invented_number_in_reason_is_replaced(monkeypatch):
@@ -142,8 +143,8 @@ def test_vague_agent_reason_is_replaced(monkeypatch):
 
 def test_note_numbers_are_allowed(monkeypatch):
     monkeypatch.setattr(strands, "Agent", fake_agent([
-        {"id": "a1", "status": "moved", "start": "16:00",
-         "reason": "Shift Aarav's cricket to 4 PM, after school ends at 2 PM, with PM2.5 near 52 instead of 88."},
+        {"id": "a1", "status": "moved", "start": "15:00",
+         "reason": "Shift Aarav's cricket to 3 PM, after school ends at 2 PM, with PM2.5 near 42 instead of 88."},
     ]))
     plans, _ = agent_mod.plan_with_agent(PLANNED, DATE, "Delhi")
     cricket = next(p for p in plans if p["id"] == "a1")
@@ -178,12 +179,12 @@ def test_busy_time_from_note_is_enforced(monkeypatch):
 
 def test_agent_choice_after_school_is_kept(monkeypatch):
     monkeypatch.setattr(strands, "Agent", fake_agent([
-        {"id": "a1", "busy": [{"start": "08:00", "end": "14:00"}], "status": "moved", "start": "16:00",
-         "reason": "Shift Aarav's cricket to 4 PM, after school, with PM2.5 near 52 instead of 88 at 6:30 AM."},
+        {"id": "a1", "busy": [{"start": "08:00", "end": "14:00"}], "status": "moved", "start": "15:00",
+         "reason": "Shift Aarav's cricket to 3 PM, after school, with PM2.5 near 42 instead of 88 at 6:30 AM."},
     ]))
     plans, _ = agent_mod.plan_with_agent(PLANNED, DATE, "Delhi")
     cricket = next(p for p in plans if p["id"] == "a1")
-    assert cricket["suggested_start"] == "16:00" and cricket["reason_source"] == "agent"
+    assert cricket["suggested_start"] == "15:00" and cricket["reason_source"] == "agent"
 
 
 def test_times_in_text():
@@ -209,3 +210,72 @@ def test_end_time_after_until_is_fine(monkeypatch):
     plans, _ = agent_mod.plan_with_agent(PLANNED, DATE, "Delhi")
     walk = next(p for p in plans if p["id"] == "a2")
     assert walk["reason_source"] == "agent"
+
+
+def test_today_skips_times_that_have_passed():
+    from planner import plan_day as _plan_day
+    planned = _plan_day(REQ["people"], REQ["plans"], HOURLY, not_before=16 * 60)
+    walk = next(p for p in planned["plans"] if p["id"] == "a2")
+    assert walk["usual_passed"] and walk["default"]["status"] != "kept"
+    assert all(o["start"] >= "16:00" for o in walk["options"])
+    commute = next(p for p in planned["plans"] if p["id"] == "a3")
+    assert "already passed" in commute["error"]
+
+
+def test_agent_cannot_keep_a_time_that_has_passed(monkeypatch):
+    from planner import plan_day as _plan_day
+    planned = _plan_day(REQ["people"], REQ["plans"], HOURLY, not_before=16 * 60)
+    monkeypatch.setattr(strands, "Agent", fake_agent([
+        {"id": "a2", "status": "kept", "start": "07:00", "reason": "Keep Papa's walk at 7 AM, PM2.5 is about 91 then."},
+    ]))
+    plans, _ = agent_mod.plan_with_agent(planned, DATE, "Delhi")
+    walk = next(p for p in plans if p["id"] == "a2")
+    assert walk["suggested_start"] >= "16:00"
+
+
+def test_saved_plans_expire(monkeypatch):
+    import handler
+    saved = {}
+
+    class FakeTable:
+        def put_item(self, Item):
+            saved.update(Item)
+
+    class FakeResource:
+        def Table(self, name):
+            return FakeTable()
+    import boto3
+    monkeypatch.setattr(boto3, "resource", lambda *a, **k: FakeResource())
+    monkeypatch.setattr(handler, "TABLE_NAME", "t")
+    handler._save({"a": 1}, {"b": 2})
+    assert saved["expires_at"] - saved["created_at"] == 7 * 86400
+
+
+def test_rules_read_busy_times_from_notes():
+    from planner import note_busy
+    assert note_busy("School from 8 AM to 2 PM") == [(480, 840)]
+    assert note_busy("school 8 to 2") == [(480, 840)]
+    assert note_busy("tuition 5 to 7 PM") == [(1020, 1140)]
+    assert note_busy("tuition 5 to 7") == [(1020, 1140)]
+    assert note_busy("office 9:30-6") == [(570, 1080)]
+    assert note_busy("meeting 14:00 to 16:30") == [(840, 990)]
+    assert note_busy("busy till 2") == [] and note_busy("Class 10 student") == []
+    # A note that just describes the activity itself is not a clash.
+    assert note_busy("practice 6:30 to 8", usual=390) == []
+
+
+def test_fallback_plan_respects_school_without_the_ai():
+    """If Bedrock is busy, the rules alone must not put cricket in or right after school."""
+    cricket = next(p for p in PLANNED["plans"] if p["id"] == "a1")
+    assert cricket["busy"] == [["08:00", "14:00"]]
+    assert all(o["start"] not in ("08:00", "10:00", "12:00", "14:00") for o in cricket["all_options"])
+    assert cricket["default"]["start"] == "15:00"
+    from planner import template_reason
+    assert "school" in template_reason(cricket, "moved", "15:00")
+
+
+def test_note_that_blocks_every_time_gives_a_clear_error():
+    from planner import plan_day as _plan_day
+    req_plans = [{**REQ["plans"][1], "id": "z1", "note": "office 6 AM to 8 PM", "usual_start": "07:00"}]
+    planned = _plan_day(REQ["people"], req_plans, HOURLY)
+    assert "clashes with the note" in planned["plans"][0]["error"]

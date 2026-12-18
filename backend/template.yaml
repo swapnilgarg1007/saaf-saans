@@ -13,9 +13,9 @@ Parameters:
     AllowedValues: ["true", "false"]
     Description: Set to false to run with rule-based reasons only (no Bedrock calls).
   AllowedOrigin:
-    Type: String
+    Type: CommaDelimitedList
     Default: "*"
-    Description: Frontend URL allowed to call the API (set to your Amplify URL later).
+    Description: Comma-separated frontend URLs allowed to call the API, e.g. your Amplify URL and http://localhost:5173.
 
 Globals:
   Function:
@@ -34,18 +34,28 @@ Resources:
       CompatibleArchitectures: [x86_64]
 
   PlansTable:
-    Type: AWS::Serverless::SimpleTable
+    Type: AWS::DynamoDB::Table
     Properties:
-      PrimaryKey:
-        Name: plan_id
-        Type: String
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: plan_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: plan_id
+          KeyType: HASH
+      TimeToLiveSpecification:  # plans hold names and health tags: delete after 7 days
+        AttributeName: expires_at
+        Enabled: true
 
   SaafSaansApi:
     Type: AWS::Serverless::HttpApi
     Properties:
+      DefaultRouteSettings:  # protects your Bedrock credits from spam
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 5
       CorsConfiguration:
-        AllowOrigins: [!Ref AllowedOrigin]
-        AllowMethods: [POST, OPTIONS]
+        AllowOrigins: !Ref AllowedOrigin
+        AllowMethods: [GET, POST, OPTIONS]
         AllowHeaders: [content-type]
 
   PlannerFunction:
@@ -62,9 +72,11 @@ Resources:
           BEDROCK_REGION: !Ref AWS::Region
           USE_AGENT: !Ref UseAgent
           TABLE_NAME: !Ref PlansTable
-          ALLOWED_ORIGIN: !Ref AllowedOrigin
+          ALLOWED_ORIGIN: !Join [",", !Ref AllowedOrigin]
       Policies:
         - DynamoDBWritePolicy:
+            TableName: !Ref PlansTable
+        - DynamoDBReadPolicy:  # share links read the saved plan back
             TableName: !Ref PlansTable
         - Statement:
             - Effect: Allow
@@ -101,6 +113,24 @@ Resources:
             ApiId: !Ref SaafSaansApi
             Path: /speak
             Method: POST
+        Shared:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /shared/{id}
+            Method: GET
+        Warm:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /warm
+            Method: GET
+        KeepWarm:  # no cold starts: load the libraries every 5 minutes (Amazon EventBridge)
+          Type: Schedule
+          Properties:
+            Schedule: rate(5 minutes)
+            Input: '{"warm": true}'
+            Description: Keeps the Saaf Saans planner warm so the first request is fast
 
 Outputs:
   ApiUrl:

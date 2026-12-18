@@ -1,7 +1,36 @@
-import { otherGoodTimes, STATUS_LABELS } from "../lib/summary.js";
+import { airCategory, airColor, dropPercent, otherGoodTimes, STATUS_LABELS } from "../lib/summary.js";
 import { formatTime, friendlyTimes } from "../lib/time.js";
+import VoiceButton from "./VoiceButton.jsx";
 
-export default function PlanCard({ plan, activity }) {
+/** Usual time vs new time, as two bars: the drop is visible at a glance. */
+function Compare({ plan }) {
+  const drop = dropPercent(plan);
+  if (drop === null) return null;
+  const before = plan.original_avg_pm2_5;
+  const after = plan.avg_pm2_5;
+  const scale = Math.max(120, before);
+  const rows = [
+    { time: plan.original_start, pm: before, label: "usual" },
+    { time: plan.suggested_start, pm: after, label: "new" },
+  ];
+  return (
+    <div className="compare" role="img" aria-label={`PM2.5 about ${Math.round(before)} at ${formatTime(plan.original_start)}, about ${Math.round(after)} at ${formatTime(plan.suggested_start)}: ${drop}% less.`}>
+      {rows.map((r) => (
+        <div key={r.label} className={`compare-row compare-${r.label} air-${airColor(r.pm)}`} aria-hidden="true">
+          <span className="compare-time">{formatTime(r.time)}</span>
+          <span className="compare-track">
+            <span className="compare-bar" style={{ "--w": r.pm / scale, "--from-w": before / scale }} />
+          </span>
+          <span className="compare-value">
+            {Math.round(r.pm)} <small>{airCategory(r.pm)}</small>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function PlanCard({ plan, activity, plans, lang }) {
   if (plan.error) {
     return (
       <li className="card">
@@ -40,10 +69,22 @@ export default function PlanCard({ plan, activity }) {
         {!indoors && <span className="until">until {formatTime(plan.suggested_end)}</span>}
       </p>
       <p className="reason">{friendlyTimes(plan.reason)}</p>
+      <Compare plan={plan} />
+      {dropPercent(plan) === null && (
       <p className="air-line">
         <span className={`dot air-${plan.color}`} aria-hidden="true" />
         {plan.category}, {Math.round(plan.avg_pm2_5)} µg/m³ {indoors ? "outdoors at the cleanest time" : "on average"}
       </p>
+      )}
+      {plan.people.length > 0 && (
+        <VoiceButton
+          plans={plans}
+          person={plan.people[0]}
+          lang={lang}
+          label={`Play for ${plan.people[0]}`}
+          className="voice-card"
+        />
+      )}
       {!indoors && others.length > 0 && (
         <details>
           <summary>Other good times</summary>

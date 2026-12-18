@@ -38,3 +38,12 @@ export function Logo() {
     </svg>
   );
 }
+
+export function SpeakerIcon({ playing = false, size = 20 }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" {...stroke}>
+      <path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4z" fill="currentColor" stroke="none" />
+      {playing ? <path d="M16 9v6M19.500 7v10" /> : <path d="M15.500 9a4 4 0 0 1 0 6M18.500 6.500a7.500 7.500 0 0 1 0 11" />}
+    </svg>
+  );
+}

@@ -1,5 +1,8 @@
-import { useRef, useState } from "react";
-import { planDay } from "./api.js";
+import { useEffect, useRef, useState } from "react";
+import { getShared, planDay, warmUp } from "./api.js";
+import DescribeDay from "./components/DescribeDay.jsx";
+import HowItWorks from "./components/HowItWorks.jsx";
+import SmogSky from "./components/SmogSky.jsx";
 import FamilyStep from "./components/FamilyStep.jsx";
 import Footer from "./components/Footer.jsx";
 import Header from "./components/Header.jsx";
@@ -7,7 +10,7 @@ import LocationStep from "./components/LocationStep.jsx";
 import PlansStep, { newPlan } from "./components/PlansStep.jsx";
 import Results from "./components/Results.jsx";
 import { CITIES } from "./lib/cities.js";
-import { buildRequest, validate } from "./lib/request.js";
+import { buildRequest, fromParsed, validate } from "./lib/request.js";
 import { istDate } from "./lib/time.js";
 import sample from "./mock/sample-request.json";
 
@@ -21,8 +24,31 @@ export default function App() {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState(null);
-  const [planned, setPlanned] = useState(null); // { request, result }
+  const [planned, setPlanned] = useState(null); // { request, result, shared?, expiresAt? }
+  const [opening, setOpening] = useState(() => new URLSearchParams(window.location.search).get("plan"));
+  const [sharedError, setSharedError] = useState("");
   const formRef = useRef(null);
+
+  useEffect(() => {
+    warmUp();
+    if (!opening) return;
+    let cancelled = false;
+    getShared(opening)
+      .then((d) => !cancelled && setPlanned({ request: d.request, result: d.result, shared: true, expiresAt: d.expires_at }))
+      .catch((e) => !cancelled && setSharedError(e.message))
+      .finally(() => !cancelled && setOpening(null));
+    return () => {
+      cancelled = true;
+    };
+    // Only on first load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const leaveShared = () => {
+    window.history.replaceState(null, "", window.location.pathname);
+    setPlanned(null);
+    setSharedError("");
+  };
 
   const update = (patch) => {
     setForm((f) => ({ ...f, ...patch }));
@@ -37,6 +63,13 @@ export default function App() {
       plans: sample.plans.map((p) => ({ note: "", ...structuredClone(p) })),
     });
     setFailure(null);
+  };
+
+  const fillFromText = (parsed) => {
+    update(fromParsed(parsed));
+    setFailure(null);
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    requestAnimationFrame(() => document.getElementById("manual")?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" }));
   };
 
   const submit = async (extra = {}) => {
@@ -65,16 +98,45 @@ export default function App() {
 
   return (
     <div className="page">
-      <Header replay={form.replay} onReplay={changeReplay} disabled={loading} />
-      {planned ? (
-        <Results request={planned.request} result={planned.result} onEdit={() => setPlanned(null)} />
+      <Header replay={form.replay} onReplay={changeReplay} disabled={loading} tagline={Boolean(planned)} />
+      {opening ? (
+        <main className="opening" aria-busy="true">
+          <p role="status">
+            <span className="haze-loader" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+            Opening the plan your family shared…
+          </p>
+        </main>
+      ) : planned ? (
+        <Results
+          request={planned.request}
+          result={planned.result}
+          shared={Boolean(planned.shared)}
+          expiresAt={planned.expiresAt}
+          onEdit={planned.shared ? leaveShared : () => setPlanned(null)}
+        />
       ) : (
         <main>
-          <div className="intro">
-            <p>
-              On winter mornings the smog sits low, right when people walk, play and commute. Add your family's outdoor plans and
-              see which ones to move.
+          {sharedError && (
+            <p className="notice notice-top" role="alert">
+              {sharedError} You can plan your own day below.
             </p>
+          )}
+          <section className="hero" aria-labelledby="hero-title">
+            <div className="hero-text">
+              <h2 id="hero-title" className="hero-title">
+                Your day, rescheduled around the smog.
+              </h2>
+              <p className="hero-lede">
+                On winter mornings the smog sits lowest just when families walk, play and commute. Saaf Saans reads the
+                air-quality forecast and moves each outdoor plan to the cleanest time that still fits, with the reason in one line.
+              </p>
+            </div>
+            <SmogSky />
+          </section>
+          <DescribeDay onFill={fillFromText} onPlan={() => submit()} disabled={loading} />
+          <div className="manual" id="manual">
+            <h2>Check the details</h2>
+            <p className="note">Fill these in yourself, or let the box above do it.</p>
             <button type="button" className="button-quiet" onClick={loadExample} disabled={loading}>
               Load Meera's example
             </button>
@@ -108,10 +170,12 @@ export default function App() {
                 Plan my day
               </button>
               <p className="loading" role="status">
+                {loading && <span className="haze-loader" aria-hidden="true"><i /><i /><i /><i /><i /></span>}
                 {loading && (form.replay ? "Reading the saved smog forecast…" : form.date === istDate(1) ? "Reading tomorrow's smog forecast…" : "Reading the smog forecast…")}
               </p>
             </div>
           </form>
+          <HowItWorks />
         </main>
       )}
       <Footer result={planned?.result} />

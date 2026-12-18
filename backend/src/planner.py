@@ -5,11 +5,68 @@ choice. It can never pick a time or a number that isn't in this output.
 """
 
 import math
+import re
 
 from rules import NON_SWAPPABLE_KINDS, PERSON_TYPES, category, strictest, verdict
 
 DEFAULT_EARLIEST = "05:00"
 DEFAULT_LATEST = "21:00"
+
+
+# ---- Busy times written in a plan's note, read with fixed rules ----
+# "School from 8 AM to 2 PM", "school 8 to 2", "tuition 5 to 7 PM", "office 9:30-6".
+# The AI also reads notes, but safety must not depend on it: if Bedrock is busy,
+# these rules still keep activities out of school or office hours.
+_T = r"(\d{1,2})(?:[:.](\d{2}))?\s*([ap])?\.?\s*(?:m\b\.?)?"
+_RANGE = re.compile(rf"(?<![\d:]){_T}\s*(?:to|till|until|upto|up to|-|–|—)\s*{_T}", re.I)
+TRAVEL_BUFFER_MIN = 30
+
+
+def _clock(h: int, m: int, mer: str | None) -> int | None:
+    if m > 59:
+        return None
+    if mer:
+        if not 1 <= h <= 12:
+            return None
+        return (h % 12 + (12 if mer.lower() == "p" else 0)) * 60 + m
+    return h * 60 + m if 0 <= h <= 24 else None
+
+
+def note_busy(note: str | None, usual: int | None = None) -> list[tuple[int, int]]:
+    """Busy periods (minutes after midnight) written in a note, like 'school 8 to 2'."""
+    spans = []
+    for h1, m1, mer1, h2, m2, mer2 in _RANGE.findall(note or ""):
+        h1, h2, m1, m2 = int(h1), int(h2), int(m1 or 0), int(m2 or 0)
+        if not mer1 and not mer2 and h1 <= 12 and h2 <= 12:
+            # No AM/PM: 6-11 starts are mornings ("6:30 to 8", "school 8 to 2"),
+            # 1-5 starts are afternoons ("tuition 5 to 7").
+            start = _clock(h1, m1, "a" if 6 <= h1 <= 11 else ("p" if 1 <= h1 <= 5 else None))
+            end = _clock(h2, m2, None) if h2 > 12 else None
+            if end is None:
+                end = _clock(h2, m2, "a")
+                while end is not None and start is not None and end <= start:
+                    end += 12 * 60
+        else:
+            start = _clock(h1, m1, mer1 or mer2) if h1 <= 12 else _clock(h1, m1, None)
+            end = _clock(h2, m2, mer2 or mer1) if h2 <= 12 else _clock(h2, m2, None)
+            if start is not None and end is not None and end <= start and not mer1:
+                start = _clock(h1, m1, "a" if (mer2 or "").lower() == "p" else "p")
+        if start is None or end is None or not 0 <= start < end <= 24 * 60:
+            continue
+        if usual is not None:
+            # A note like "practice 6:30 to 8" describes the activity itself, not a clash:
+            # it starts at about the usual time (in either half of the day if no AM/PM was written).
+            starts = {start} if (mer1 or mer2) else {start, (start + 720) % 1440}
+            if any(abs(x - usual) <= 30 for x in starts):
+                continue
+        spans.append((start, end))
+    return spans
+
+
+def clashes(start: int, duration: int, spans: list[tuple[int, int]]) -> bool:
+    """True if the activity overlaps a busy period or starts less than 30 minutes after it."""
+    end = start + duration
+    return any(start < z + TRAVEL_BUFFER_MIN and a < end for a, z in spans)
 
 
 def to_minutes(hhmm: str) -> int:
@@ -60,7 +117,7 @@ def _spaced_best(candidates: list[dict], n: int = 3, gap_min: int = 120) -> list
     return chosen
 
 
-def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float]) -> dict:
+def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_before: int = 0) -> dict:
     members = [people_by_id[p] for p in plan.get("people", []) if p in people_by_id]
     limits = strictest([m["type"] for m in members])
     duration = int(plan.get("duration_min", 60))
@@ -76,26 +133,40 @@ def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float]) -> dict:
         return {"_start": start, "start": to_hhmm(start), "end": to_hhmm(start + duration),
                 "avg_pm2_5": pm, **category(pm), "verdict": verdict(pm, limits)}
 
-    # Candidates: every whole hour in the window, plus the usual time.
-    starts = set(range(math.ceil(earliest / 60) * 60, latest_end - duration + 1, 60))
-    if earliest <= usual <= latest_end - duration:
+    # When planning for today, times that have already passed are not options.
+    window_start = max(earliest, not_before)
+    busy = note_busy(plan.get("note"), usual)
+    usual_passed = usual < not_before or clashes(usual, duration, busy)
+
+    # Candidates: every whole hour in the window, plus the usual time,
+    # minus anything that clashes with busy times in the note.
+    starts = set(range(math.ceil(window_start / 60) * 60, latest_end - duration + 1, 60))
+    if window_start <= usual <= latest_end - duration:
         starts.add(usual)
-    candidates = [o for o in (option(s) for s in sorted(starts)) if o]
+    every = [o for o in (option(s) for s in sorted(starts)) if o]
+    candidates = [o for o in every if not clashes(o["_start"], duration, busy)]
     usual_opt = option(usual)
 
     if not candidates:
+        if not_before and latest_end - duration < not_before:
+            return {"id": plan["id"], "error": "This plan's time window has already passed today. Try planning for tomorrow."}
+        if every:
+            return {"id": plan["id"], "error": f"Every time in this plan's window clashes with the note \"{plan.get('note', '')}\". Widen the window or change the note."}
         return {"id": plan["id"], "error": "No forecast data inside this plan's time window."}
+    # Did the note change the answer? Then the reason should say so.
+    cleanest_any = min(every, key=lambda o: o["avg_pm2_5"])
+    note_shaped = bool(busy) and clashes(cleanest_any["_start"], duration, busy)
 
     options = _spaced_best(candidates)
     best = options[0]
 
     # Decide the default status with fixed rules.
-    if usual_opt and usual_opt["verdict"] != "unsafe" and (
+    if usual_opt and not usual_passed and usual_opt["verdict"] != "unsafe" and (
             usual_opt["verdict"] == "good" or usual_opt["avg_pm2_5"] <= best["avg_pm2_5"] * 1.15):
         status, choice = "kept", usual_opt
     elif best["verdict"] == "unsafe":
         status = "mask" if plan.get("kind") in NON_SWAPPABLE_KINDS else "indoor_swap"
-        choice = usual_opt if status == "mask" and usual_opt else best
+        choice = usual_opt if status == "mask" and usual_opt and not usual_passed else best
     else:
         status, choice = "moved", best
 
@@ -116,21 +187,32 @@ def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float]) -> dict:
         "usual": clean(usual_opt),
         "options": [clean(o) for o in options],
         "all_options": [clean(o) for o in candidates],
+        "usual_passed": usual_passed,
+        "busy": [[to_hhmm(a), to_hhmm(z)] for a, z in busy],
+        "note_shaped": note_shaped,
         "default": {"status": status, "start": choice["start"], "end": choice["end"],
                     "avg_pm2_5": choice["avg_pm2_5"], "drop_pct": drop_pct},
     }
 
 
-def plan_day(people: list[dict], plans: list[dict], hourly: dict[int, float]) -> dict:
+def plan_day(people: list[dict], plans: list[dict], hourly: dict[int, float], not_before: int = 0) -> dict:
+    """not_before: minutes after midnight; earlier start times are skipped (used for today)."""
     people_by_id = {p["id"]: p for p in people}
     return {
         "timeline": timeline(hourly),
-        "plans": [plan_one(p, people_by_id, hourly) for p in plans],
+        "plans": [plan_one(p, people_by_id, hourly, not_before) for p in plans],
     }
 
 
-def template_reason(p: dict, status: str, start: str) -> str:
-    """Plain reason used when the AI agent is unavailable."""
+def template_reason(p: dict, status: str, start: str, mention_note: bool | None = None) -> str:
+    """Plain reason used when the AI agent is unavailable (or wrote something we couldn't verify)."""
+    if mention_note is None:
+        mention_note = bool(p.get("note_shaped")) and status == "moved" and start == p["default"]["start"]
+    tail = f" This fits around: {p['note'][:80]}." if mention_note and p.get("note") else ""
+    return _template_reason(p, status, start) + tail
+
+
+def _template_reason(p: dict, status: str, start: str) -> str:
     who = " and ".join(m["name"] for m in p["people"]) or "This plan"
     usual = p.get("usual")
     opts = {o["start"]: o for o in p.get("all_options", []) + p["options"]}

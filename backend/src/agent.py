@@ -91,6 +91,8 @@ def _agent_view(planned: dict) -> list[dict]:
             "people": [f"{m['name']} ({m['label']})" for m in p["people"]],
             "duration_min": p["duration_min"],
             "usual": p["usual"],
+            "usual_time_not_allowed": bool(p.get("usual_passed")),
+            "busy_times_from_note": p.get("busy", []),
             "candidates": [{**o, "pct_cleaner_than_usual": _pct(p.get("usual"), o)} for o in p["options"]],
             "rule_default": p["default"],
         })
@@ -273,18 +275,19 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
             out.append(p)
             continue
         d = decisions.get(p["id"])
-        valid_starts = {o["start"] for o in p["options"]} | ({p["usual"]["start"]} if p.get("usual") else set())
+        valid_starts = {o["start"] for o in p["options"]}
+        if p.get("usual") and not p.get("usual_passed"):
+            valid_starts.add(p["usual"]["start"])
         default = p["default"]
-        spans = _parse_busy(d.busy) if d else []
+        # Busy times: what the agent read from the note, plus what the fixed rules read.
+        spans = (_parse_busy(d.busy) if d else []) + [(to_minutes(a), to_minutes(z)) for a, z in p.get("busy", [])]
         if spans and p.get("note"):
-            # The agent read the note; the code makes sure no activity lands in a busy period.
+            # The code, not the agent, makes sure no activity lands in a busy period.
             free = [o for o in p.get("all_options", p["options"]) if not _clashes(o["start"], p["duration_min"], spans) and o["verdict"] != "unsafe"]
-            if d.start in valid_starts and _clashes(d.start, p["duration_min"], spans):
+            if d and d.start in valid_starts and _clashes(d.start, p["duration_min"], spans):
                 if free:
                     best = min(free, key=lambda o: o["avg_pm2_5"])
-                    reason = (template_reason(p, "moved", best["start"])
-                              + f" This fits around: {p['note'][:80]}.")
-                    out.append(_finalise(p, "moved", best["start"], reason, False))
+                    out.append(_finalise(p, "moved", best["start"], template_reason(p, "moved", best["start"], mention_note=True), False))
                 else:
                     out.append(_finalise(p, "indoor_swap", default["start"],
                                          template_reason(p, "indoor_swap", default["start"]), False))

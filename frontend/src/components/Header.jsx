@@ -1,14 +1,14 @@
 import { IS_MOCK } from "../api.js";
 import { Logo } from "./icons.jsx";
 
-export default function Header({ replay, onReplay, disabled }) {
+export default function Header({ replay, onReplay, disabled, tagline = true }) {
   return (
     <header className="header">
       <div className="brand">
         <Logo />
         <div>
           <h1>Saaf Saans</h1>
-          <p>Your day, rescheduled around the smog.</p>
+          {tagline && <p>Your day, rescheduled around the smog.</p>}
         </div>
       </div>
       <div className="header-tools">

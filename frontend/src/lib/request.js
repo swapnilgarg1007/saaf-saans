@@ -61,3 +61,23 @@ export function buildRequest(form, now = new Date()) {
     }),
   };
 }
+
+/** /parse response -> form people and plans (the form needs a note on every plan). */
+export function fromParsed(parsed) {
+  const people = (parsed.people || []).map(({ id, name, type }) => ({ id, name, type }));
+  const plans = (parsed.plans || []).map((p) => ({
+    id: p.id,
+    activity: p.activity,
+    kind: p.kind || "other",
+    usual_start: p.usual_start,
+    duration_min: p.duration_min,
+    people: p.people,
+    window: { earliest: p.window?.earliest || "06:00", latest: p.window?.latest || "20:00" },
+    note: p.note || "",
+  }));
+  return { people, plans };
+}
+
+/** Meera's day in her own words, for the "Try an example" button. */
+export const EXAMPLE_TEXT =
+  "Papa has asthma and walks at 7 every morning. Aarav is 10 and has cricket from 6:30 till 8, then school from 8 to 2. I ride my bike to office at 9.";

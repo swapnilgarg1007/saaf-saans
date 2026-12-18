@@ -5,6 +5,7 @@ and number that is spoken comes straight from the plan. Polly turns it into an M
 """
 
 import base64
+import os
 import re
 
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -135,7 +136,8 @@ def script(plans: list[dict], person: str | None = None, lang: str = "hi") -> st
 def synthesize(text: str, lang: str = "hi") -> tuple[str, str]:
     """Returns (base64 MP3, voice used). Tries the neural voice first, then a standard one."""
     import boto3
-    polly = boto3.client("polly")
+    region = os.environ.get("AWS_REGION") or os.environ.get("BEDROCK_REGION") or None
+    polly = boto3.client("polly", region_name=region)
     last_error = None
     for voice, engine, code in VOICES[lang]:
         try:

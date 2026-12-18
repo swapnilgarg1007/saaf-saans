@@ -1,0 +1,70 @@
+import { useEffect, useRef, useState } from "react";
+import { speak } from "../api.js";
+import { SpeakerIcon } from "./icons.jsx";
+
+// Only one briefing plays at a time across the page.
+let active = null;
+
+/** Plays the plan aloud with Amazon Polly and shows what is being said. */
+export default function VoiceButton({ plans, person, lang, label, className = "" }) {
+  const [state, setState] = useState("idle"); // idle | loading | playing
+  const [caption, setCaption] = useState(null); // { text, note }
+  const audio = useRef(null);
+  const me = useRef({}); // stable identity for "which button is playing"
+
+  const stop = () => {
+    audio.current?.pause();
+    audio.current = null;
+    setState("idle");
+    if (active === me.current) active = null;
+  };
+  me.current.stop = stop;
+
+  useEffect(() => () => audio.current?.pause(), []);
+  // A new language means a new script.
+  useEffect(() => {
+    stop();
+    setCaption(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
+
+  const play = async () => {
+    if (state === "playing") return stop();
+    if (active && active !== me.current) active.stop();
+    active = me.current;
+    setState("loading");
+    try {
+      const res = await speak(plans, person, lang);
+      setCaption({ text: res.text, note: res.audio_base64 ? "" : res.error || "" });
+      if (!res.audio_base64 || active !== me.current) return setState("idle");
+      const a = new Audio(`data:${res.content_type || "audio/mpeg"};base64,${res.audio_base64}`);
+      audio.current = a;
+      a.onended = () => stop();
+      a.onerror = () => {
+        setCaption({ text: res.text, note: "This browser couldn't play the audio. Here's the text." });
+        stop();
+      };
+      await a.play();
+      setState("playing");
+    } catch (e) {
+      setCaption({ text: "", note: e.message });
+      setState("idle");
+      if (active === me.current) active = null;
+    }
+  };
+
+  return (
+    <div className={`voice ${className}`}>
+      <button type="button" className={`button-voice ${state}`} onClick={play} disabled={state === "loading"} aria-pressed={state === "playing"}>
+        <SpeakerIcon playing={state === "playing"} />
+        {state === "loading" ? "Getting the voice…" : state === "playing" ? "Stop" : label}
+      </button>
+      {caption && (
+        <div className="caption" aria-live="polite">
+          {caption.text && <p lang={lang === "hi" ? "hi" : "en"}>{caption.text}</p>}
+          {caption.note && <p className="note">{caption.note}</p>}
+        </div>
+      )}
+    </div>
+  );
+}

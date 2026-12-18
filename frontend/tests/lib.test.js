@@ -53,3 +53,23 @@ test("summary, options and questions come from the response", () => {
   assert.deepEqual(categoryRuns(response.timeline).map((r) => r.span), [1, 3, 2, 2]);
   assert.equal(nextId("p", sample.people), "p4");
 });
+
+test("plain-words results fill the form", async () => {
+  const { fromParsed } = await import("../src/lib/request.js");
+  const filled = fromParsed({
+    people: [{ id: "p1", name: "Papa", type: "asthma_heart" }],
+    plans: [{ id: "a1", activity: "Walk", kind: "exercise", usual_start: "07:00", duration_min: 45, people: ["p1"], window: { earliest: "06:00", latest: "20:00" } }],
+  });
+  assert.equal(filled.plans[0].note, "");
+  assert.deepEqual(validate({ ...form, people: filled.people, plans: filled.plans }, dayBefore), {});
+});
+
+test("before and after bars use the same categories as the backend", async () => {
+  const { airCategory, airColor, dropPercent } = await import("../src/lib/summary.js");
+  assert.equal(airCategory(41), "Satisfactory");
+  assert.equal(airCategory(91), "Poor");
+  assert.equal(airColor(88), "amber");
+  const walk = response.plans.find((p) => p.people.includes("Papa"));
+  assert.equal(dropPercent(walk), 55);
+  assert.equal(dropPercent({ ...walk, status: "kept" }), null);
+});

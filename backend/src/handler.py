@@ -20,11 +20,13 @@ from rules import PERSON_TYPES
 IST = timezone(timedelta(hours=5, minutes=30))
 USE_AGENT = os.environ.get("USE_AGENT", "true").lower() == "true"
 TABLE_NAME = os.environ.get("TABLE_NAME")
+RETENTION_DAYS = 7  # saved plans include names and health tags, so they expire automatically
 DISCLAIMER = "Guidance based on a model forecast, not medical advice."
 CORS = {
-    "Access-Control-Allow-Origin": os.environ.get("ALLOWED_ORIGIN", "*"),
+    # API Gateway sends the real CORS headers; this one is for local_server.py.
+    "Access-Control-Allow-Origin": os.environ.get("ALLOWED_ORIGIN", "*").split(",")[0],
     "Access-Control-Allow-Headers": "content-type",
-    "Access-Control-Allow-Methods": "POST,OPTIONS",
+    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
 }
 
 
@@ -78,27 +80,80 @@ def _validate(req) -> str | None:
     return None
 
 
+def _not_before(date: str, replay: bool) -> int:
+    """For today, skip start times that have passed (rounded up to the next 15 minutes)."""
+    now = datetime.now(IST)
+    if replay or date != now.strftime("%Y-%m-%d"):
+        return 0
+    minutes = now.hour * 60 + now.minute
+    return min(-(-minutes // 15) * 15, 24 * 60)
+
+
 def _prepare(req: dict):
     loc = req["location"]
     date = req.get("date") or datetime.now(IST).strftime("%Y-%m-%d")
     hourly, used_date, source = get_hourly(float(loc["lat"]), float(loc["lon"]), date, bool(req.get("replay")))
-    planned = plan_day(req["people"], req["plans"], hourly)
+    planned = plan_day(req["people"], req["plans"], hourly, _not_before(used_date, bool(req.get("replay"))))
     return loc, hourly, used_date, source, planned
 
 
-def _save(req: dict, result: dict) -> None:
+def _save(req: dict, result: dict) -> str | None:
+    """Keep the plan for 7 days so the family can open it from a share link. Returns its id."""
     if not TABLE_NAME:
-        return
+        return None
+    plan_id = str(uuid.uuid4())
     try:
         import boto3
         boto3.resource("dynamodb").Table(TABLE_NAME).put_item(Item={
-            "plan_id": str(uuid.uuid4()),
+            "plan_id": plan_id,
             "created_at": int(time.time()),
+            "expires_at": int(time.time()) + RETENTION_DAYS * 86400,  # DynamoDB deletes it after this
             "request": json.dumps(req, ensure_ascii=False),
             "result": json.dumps(result, ensure_ascii=False),
         })
     except Exception as e:  # saving is optional; never fail the request
         print(f"save failed: {e}")
+        return None
+    return plan_id
+
+
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+EXPIRED = "This shared plan has expired or doesn't exist. Shared plans are kept for 7 days."
+
+
+def handle_shared(plan_id: str) -> dict:
+    """GET /shared/{id}: a plan someone shared with their family."""
+    if not UUID_RE.match(plan_id or ""):
+        return _response(404, {"error": EXPIRED})
+    if not TABLE_NAME:
+        return _response(404, {"error": EXPIRED})
+    try:
+        import boto3
+        item = boto3.resource("dynamodb").Table(TABLE_NAME).get_item(Key={"plan_id": plan_id}).get("Item")
+    except Exception as e:
+        print(f"shared read failed: {e}")
+        return _response(503, {"error": "Couldn't open the shared plan right now. Try again in a minute."})
+    # DynamoDB removes expired items within a day or two, so check the time ourselves too.
+    if not item or int(item.get("expires_at", 0)) < time.time():
+        return _response(404, {"error": EXPIRED})
+    result = json.loads(item["result"])
+    result["share_id"] = plan_id
+    return _response(200, {"request": json.loads(item["request"]), "result": result,
+                           "expires_at": int(item["expires_at"])})
+
+
+def handle_warm() -> dict:
+    """Load the heavy libraries now, so the next real request doesn't wait for them."""
+    import boto3
+    import strands  # noqa: F401
+    from strands.models import BedrockModel  # noqa: F401
+    import text_parser  # noqa: F401
+    import voice  # noqa: F401
+    try:  # creating the client loads its service model; skip quietly if there's no region (local runs)
+        boto3.client("bedrock-runtime", region_name=os.environ.get("BEDROCK_REGION") or os.environ.get("AWS_REGION"))
+    except Exception as e:
+        print(f"warm: {e}")
+    return _response(200, {"warm": True})
 
 
 def handle_plan(req: dict) -> dict:
@@ -119,7 +174,9 @@ def handle_plan(req: dict) -> dict:
               "source": source, "disclaimer": DISCLAIMER, "agent_used": agent_used}
     if agent_error:
         print(f"agent fallback: {agent_error}")
-    _save(req, result)
+    share_id = _save(req, result)
+    if share_id:
+        result["share_id"] = share_id
     return _response(200, result)
 
 
@@ -179,11 +236,19 @@ def handle_speak(body) -> dict:
 
 
 def lambda_handler(event, context):
+    if event.get("warm"):  # the 5-minute EventBridge schedule
+        return handle_warm()
     http = (event.get("requestContext") or {}).get("http") or {}
     method = http.get("method", event.get("httpMethod", "POST"))
     path = event.get("rawPath") or event.get("path") or "/plan"
     if method == "OPTIONS":
         return _response(200, {})
+    if method == "GET":
+        if path.endswith("/warm"):
+            return handle_warm()
+        if path.startswith("/shared/"):
+            return handle_shared(path.rsplit("/", 1)[-1].lower())
+        return _response(404, {"error": "Not found"})
     try:
         body = json.loads(event.get("body") or "{}")
     except json.JSONDecodeError:
