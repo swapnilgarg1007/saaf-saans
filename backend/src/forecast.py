@@ -1,0 +1,72 @@
+"""Air-quality forecast from Open-Meteo (CAMS global model), plus a replay mode.
+
+Outside Europe the model runs in 3-hour steps at about 45 km resolution, so
+the timeline is shown in 3-hour blocks. Hourly values are interpolated by
+Open-Meteo, and we use them only to score activities that start mid-block.
+
+Data: Open-Meteo.com, Copernicus Atmosphere Monitoring Service (CAMS).
+"""
+
+import json
+import os
+import urllib.parse
+import urllib.request
+
+API_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
+FIXTURE_DIR = os.path.join(os.path.dirname(__file__), "fixtures")
+DEFAULT_REPLAY = "delhi_2026-12-18.json"
+SOURCE = "Open-Meteo, CAMS global air-quality forecast (about 45 km, 3-hourly model)"
+
+
+def fetch_raw(lat: float, lon: float, days: int = 3) -> dict:
+    query = urllib.parse.urlencode({
+        "latitude": lat,
+        "longitude": lon,
+        "hourly": "pm2_5",
+        "timezone": "Asia/Kolkata",
+        "forecast_days": days,
+    })
+    with urllib.request.urlopen(f"{API_URL}?{query}", timeout=10) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def load_replay(name: str = DEFAULT_REPLAY) -> dict:
+    with open(os.path.join(FIXTURE_DIR, name), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def hourly_for_date(raw: dict, date: str) -> dict[int, float]:
+    """Map hour of day (0-23) to PM2.5 for one local date like '2026-12-19'."""
+    out = {}
+    for t, v in zip(raw["hourly"]["time"], raw["hourly"]["pm2_5"]):
+        if t.startswith(date) and v is not None:
+            out[int(t[11:13])] = float(v)
+    return out
+
+
+def available_dates(raw: dict) -> list[str]:
+    return sorted({t[:10] for t in raw["hourly"]["time"]})
+
+
+def get_hourly(lat: float, lon: float, date: str | None, replay: bool) -> tuple[dict[int, float], str, str]:
+    """Return (hourly pm2.5 for the date, the date used, source label).
+
+    In replay mode, or if the live call fails, the saved real forecast is used.
+    If the requested date isn't in the data, the last full day available is used.
+    """
+    source = SOURCE
+    raw = None
+    if not replay:
+        try:
+            raw = fetch_raw(lat, lon)
+        except Exception:  # network trouble: fall back to the saved forecast
+            raw = None
+    if raw is None:
+        raw = load_replay()
+        source = SOURCE + " (saved forecast from 18 Dec 2026, demo replay)"
+
+    dates = available_dates(raw)
+    if date not in dates:
+        date = dates[1] if len(dates) > 1 else dates[0]
+    hourly = hourly_for_date(raw, date)
+    return hourly, date, source

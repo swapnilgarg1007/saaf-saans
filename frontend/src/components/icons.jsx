@@ -1,0 +1,40 @@
+const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" };
+
+const PATHS = {
+  healthy_adult: (
+    <>
+      <circle cx="12" cy="5" r="2.6" />
+      <path d="M12 8.500v6.500M7.500 11.500 12 9.500l4.500 2M12 15l-3 6M12 15l3 6" />
+    </>
+  ),
+  child: (
+    <>
+      <circle cx="11" cy="9.500" r="2.800" />
+      <path d="M11 12.500v4.500M7.500 15l3.500-1.500 3.500 1.500M11 17l-2 4M11 17l2 4" />
+    </>
+  ),
+  elder: (
+    <>
+      <circle cx="10" cy="5" r="2.600" />
+      <path d="M10 8.500 9 15l-2 6M9 15l3.500 2.500.500 3.500M9.800 10.500l5.700 2.500M17.500 21v-8a1.800 1.800 0 0 0-3.500-.500" />
+    </>
+  ),
+  asthma_heart: <path d="M12 20s-8-4.600-8-10.500A4.300 4.300 0 0 1 12 7.300a4.300 4.300 0 0 1 8 2.200C20 15.400 12 20 12 20zM4.500 12H9l1.500-2.500 2.500 5 1.500-2.500h5" />,
+};
+
+export function PersonIcon({ type, size = 22 }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" {...stroke}>
+      {PATHS[type]}
+    </svg>
+  );
+}
+
+export function Logo() {
+  return (
+    <svg viewBox="0 0 40 34" width="46" height="39" aria-hidden="true">
+      <path d="M9 18a11 11 0 0 1 22 0z" fill="currentColor" />
+      <path d="M3 23h25a3.200 3.200 0 1 1 3.200 3.200M3 29h16" {...stroke} strokeWidth="2.600" />
+    </svg>
+  );
+}

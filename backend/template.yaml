@@ -1,0 +1,84 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Saaf Saans - plans a family's day around winter smog (Strands agent + Amazon Nova Lite on Bedrock)
+
+Parameters:
+  ModelId:
+    Type: String
+    Default: amazon.nova-lite-v1:0
+    Description: Bedrock model ID. Use the in-region ID (no "us." prefix) on AWS's new project accounts.
+  UseAgent:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Set to false to run with rule-based reasons only (no Bedrock calls).
+  AllowedOrigin:
+    Type: String
+    Default: "*"
+    Description: Frontend URL allowed to call the API (set to your Amplify URL later).
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [x86_64]
+    Timeout: 29
+    MemorySize: 1024
+
+Resources:
+  PlansTable:
+    Type: AWS::Serverless::SimpleTable
+    Properties:
+      PrimaryKey:
+        Name: plan_id
+        Type: String
+
+  SaafSaansApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: [!Ref AllowedOrigin]
+        AllowMethods: [POST, OPTIONS]
+        AllowHeaders: [content-type]
+
+  PlannerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: handler.lambda_handler
+      Description: Fetches the forecast, scores each hour with fixed rules, and runs the Strands agent
+      Environment:
+        Variables:
+          MODEL_ID: !Ref ModelId
+          BEDROCK_REGION: !Ref AWS::Region
+          USE_AGENT: !Ref UseAgent
+          TABLE_NAME: !Ref PlansTable
+          ALLOWED_ORIGIN: !Ref AllowedOrigin
+      Policies:
+        - DynamoDBWritePolicy:
+            TableName: !Ref PlansTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource: "*"
+      Events:
+        Plan:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /plan
+            Method: POST
+        Ask:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /ask
+            Method: POST
+
+Outputs:
+  ApiUrl:
+    Description: Base URL for the frontend (VITE_API_URL)
+    Value: !Sub "https://${SaafSaansApi}.execute-api.${AWS::Region}.amazonaws.com"
+  PlansTableName:
+    Value: !Ref PlansTable

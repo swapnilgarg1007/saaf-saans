@@ -1,0 +1,88 @@
+# Saaf Saans backend
+
+A Python 3.12 Lambda behind an API Gateway HTTP API, deployed with the SAM CLI.
+
+- `rules.py`: fixed CPCB PM2.5 categories and per-person limits (no AI).
+- `forecast.py`: Open-Meteo (CAMS) forecast, plus a saved real Delhi forecast for demo replay.
+- `planner.py`: scores every start time and picks up to 3 candidate times per plan.
+- `agent.py`: a Strands agent on Amazon Nova Lite (Bedrock). It chooses among the candidates and writes one-line reasons. Every choice and number it writes is checked, and the code falls back to the rules if anything is wrong.
+- `handler.py`: the Lambda routes, `POST /plan` and `POST /ask`.
+
+## Run it on your laptop (Windows PowerShell)
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r src\requirements.txt pytest
+
+python -m pytest -q tests            # 10 offline tests
+python run_local.py --no-agent       # rules only, saved forecast: no AWS or internet needed
+python run_local.py --live --no-agent
+```
+
+To let the frontend call the backend on your laptop:
+
+```powershell
+python local_server.py --no-agent    # http://localhost:8000
+```
+
+If `Activate.ps1` is blocked, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
+
+Once your AWS account is active and `aws configure` works:
+
+```powershell
+python run_local.py --live                                   # full agent on Bedrock
+python run_local.py --live --ask "Can Papa still go at 8?"   # follow-up chat
+```
+
+If you get a model or region error, set the model and region your project supports:
+
+```powershell
+$env:BEDROCK_REGION="us-east-1"; $env:MODEL_ID="amazon.nova-lite-v1:0"
+```
+
+## Deploy
+
+```powershell
+sam build
+sam deploy --guided      # stack name: saaf-saans, region: your project's region, accept the defaults
+```
+
+The `ApiUrl` output is what the frontend uses as `VITE_API_URL`. Test the deployed API:
+
+```powershell
+curl.exe -X POST "<ApiUrl>/plan" -H "content-type: application/json" --data "@sample_request.json"
+```
+
+## API
+
+`POST /plan` takes the body in `sample_request.json`. Optional fields:
+
+- `"replay": true` uses the saved forecast.
+- `"no_agent": true` skips Bedrock.
+- Each plan can have:
+  - `kind`: `sport`, `exercise`, `commute` or `other`. Commutes get a mask suggestion instead of an indoor swap.
+  - `note`: free text the agent takes into account, for example school hours.
+
+The response looks like this:
+
+```json
+{
+  "date": "2026-12-19", "location": {...},
+  "timeline": [{"start": "12:00", "end": "15:00", "pm2_5": 49.1, "category": "Satisfactory", "color": "green"}],
+  "plans": [{"id": "a2", "activity": "Morning walk", "people": ["Papa"],
+             "original_start": "07:00", "suggested_start": "15:00", "suggested_end": "15:45",
+             "status": "moved", "reason": "...", "original_avg_pm2_5": 90.8, "avg_pm2_5": 40.7, "category": "Satisfactory",
+             "color": "green", "options": [...], "reason_source": "agent"}],
+  "source": "...", "disclaimer": "...", "agent_used": true
+}
+```
+
+The `status` field is one of `kept`, `moved`, `indoor_swap` or `mask`.
+
+`POST /ask` takes `{"request": <same body as /plan>, "plans": <plans from the /plan response>, "question": "Can Papa go at 8?"}` and returns `{"answer": "..."}`.
+
+## Data credit
+
+Air-quality data: Open-Meteo.com, based on the Copernicus Atmosphere Monitoring Service (CAMS) forecast. Guidance only, not medical advice.

@@ -1,0 +1,18 @@
+{
+  "location": {"name": "Delhi", "lat": 28.61, "lon": 77.21},
+  "date": "2026-12-19",
+  "people": [
+    {"id": "p1", "name": "Aarav", "type": "child"},
+    {"id": "p2", "name": "Papa", "type": "asthma_heart"},
+    {"id": "p3", "name": "Meera", "type": "healthy_adult"}
+  ],
+  "plans": [
+    {"id": "a1", "activity": "Cricket practice", "kind": "sport", "usual_start": "06:30", "duration_min": 90,
+     "people": ["p1"], "window": {"earliest": "06:00", "latest": "18:00"},
+     "note": "Aarav has school from 8 AM to 2 PM"},
+    {"id": "a2", "activity": "Morning walk", "kind": "exercise", "usual_start": "07:00", "duration_min": 45,
+     "people": ["p2"], "window": {"earliest": "06:00", "latest": "18:00"}},
+    {"id": "a3", "activity": "Bike commute", "kind": "commute", "usual_start": "09:00", "duration_min": 40,
+     "people": ["p3"], "window": {"earliest": "08:30", "latest": "10:00"}}
+  ]
+}

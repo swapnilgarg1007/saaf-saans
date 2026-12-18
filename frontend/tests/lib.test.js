@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { buildRequest, nextId, validate } from "../src/lib/request.js";
+import { categoryRuns, otherGoodTimes, suggestedQuestions, summarise } from "../src/lib/summary.js";
+import { formatTime, friendlyTimes, istDate } from "../src/lib/time.js";
+
+const load = (name) => JSON.parse(readFileSync(new URL(`../src/mock/${name}.json`, import.meta.url), "utf8"));
+const sample = load("sample-request");
+const response = load("plan-response");
+const form = {
+  ...sample,
+  replay: false,
+  plans: sample.plans.map((p) => ({ note: "", ...p })),
+};
+const noonIST = new Date("2026-12-19T06:30:00Z");
+const dayBefore = new Date("2026-12-18T06:30:00Z");
+
+test("times read naturally", () => {
+  assert.equal(formatTime("06:30"), "6:30 AM");
+  assert.equal(formatTime("24:00"), "12 AM");
+  assert.equal(friendlyTimes("from 07:00 to 15:00."), "from 7\u00a0AM to 3\u00a0PM.");
+  assert.equal(friendlyTimes("at 8:00 AM"), "at 8:00 AM");
+});
+
+test("dates use India time", () => {
+  assert.equal(istDate(0, new Date("2026-12-18T20:00:00Z")), "2026-12-19");
+});
+
+test("the form sends the sample request unchanged", () => {
+  assert.deepEqual(validate(form, dayBefore), {});
+  assert.deepEqual(buildRequest(form, dayBefore), { ...sample, replay: false });
+});
+
+test("times that have passed today are refused or trimmed", () => {
+  assert.match(validate(form, noonIST).a1, /already passed/);
+  const late = { ...form, plans: [{ ...form.plans[1], usual_start: "16:00" }] };
+  assert.deepEqual(validate(late, noonIST), {});
+  assert.equal(buildRequest(late, noonIST).plans[0].window.earliest, "12:00");
+});
+
+test("a plan needs people and a window it fits in", () => {
+  const bad = { ...form, plans: [{ ...form.plans[0], people: [] }, { ...form.plans[1], window: { earliest: "07:00", latest: "07:30" } }] };
+  const errors = validate(bad, dayBefore);
+  assert.match(errors.a1, /who is going/);
+  assert.match(errors.a2, /doesn't fit/);
+});
+
+test("summary, options and questions come from the response", () => {
+  assert.equal(summarise(response.plans), "2 plans moved to cleaner air, up to 55% less PM2.5");
+  assert.deepEqual(otherGoodTimes(response.plans[1]).map((o) => o.start), ["13:00"]);
+  assert.deepEqual(suggestedQuestions(sample, response.plans), ["Can Papa still go at 8?", "What's the cleanest hour?"]);
+  assert.deepEqual(categoryRuns(response.timeline).map((r) => r.span), [1, 3, 2, 2]);
+  assert.equal(nextId("p", sample.people), "p4");
+});
