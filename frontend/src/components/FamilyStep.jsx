@@ -1,18 +1,25 @@
+import { useRef } from "react";
 import { IS_MOCK } from "../api.js";
+import { LIMITS } from "../lib/limits.js";
 import { MAX_ITEMS, nextId } from "../lib/request.js";
-import { PersonIcon } from "./icons.jsx";
+import Dropdown from "./Dropdown.jsx";
+import { CloseIcon, PersonIcon, PlusIcon } from "./icons.jsx";
 
-export const TYPES = [
+const TYPES = [
   ["healthy_adult", "Healthy adult"],
   ["child", "Child"],
   ["elder", "Elder"],
-  ["asthma_heart", "Asthma or heart condition"],
-];
+  ["asthma_heart", "Asthma or heart condition", "Asthma or heart"],
+].map(([value, label, short]) => ({ value, label, short, hint: `PM2.5 limit ${LIMITS[value]}`, icon: <PersonIcon type={value} /> }));
 
 export default function FamilyStep({ form, update, errors }) {
   const { people, plans } = form;
+  const fresh = useRef(null); // the person just added, so typing can start straight away
   const change = (id, patch) => update({ people: people.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
-  const add = () => update({ people: [...people, { id: nextId("p", people), name: "", type: "healthy_adult" }] });
+  const add = () => {
+    fresh.current = nextId("p", people);
+    update({ people: [...people, { id: fresh.current, name: "", type: "healthy_adult" }] });
+  };
   const remove = (id) =>
     update({
       people: people.filter((p) => p.id !== id),
@@ -25,36 +32,33 @@ export default function FamilyStep({ form, update, errors }) {
       <ul className="people">
         {people.map((p, i) => (
           <li key={p.id} className="person">
-            <div className="field">
-              <label htmlFor={`name-${p.id}`}>Name</label>
-              <div className="row">
-                <input
-                  id={`name-${p.id}`}
-                  value={p.name}
-                  maxLength={30}
-                  autoComplete="off"
-                  aria-invalid={Boolean(errors[p.id])}
-                  aria-describedby={errors[p.id] ? `err-${p.id}` : undefined}
-                  onChange={(e) => change(p.id, { name: e.target.value })}
-                />
-                <button type="button" className="button-remove" onClick={() => remove(p.id)} aria-label={`Remove ${p.name || `person ${i + 1}`}`}>
-                  Remove
-                </button>
-              </div>
-            </div>
+            <input
+              className="person-name"
+              value={p.name}
+              maxLength={30}
+              autoComplete="off"
+              autoFocus={fresh.current === p.id}
+              placeholder="Name"
+              aria-label={`Name of person ${i + 1}`}
+              aria-invalid={Boolean(errors[p.id])}
+              aria-describedby={errors[p.id] ? `err-${p.id}` : undefined}
+              onChange={(e) => change(p.id, { name: e.target.value })}
+            />
+            <Dropdown
+              className="person-type"
+              label={`${p.name || `Person ${i + 1}`} is a`}
+              value={p.type}
+              options={TYPES}
+              onChange={(type) => change(p.id, { type })}
+            />
+            <button type="button" className="button-icon" onClick={() => remove(p.id)} aria-label={`Remove ${p.name || `person ${i + 1}`}`} title="Remove">
+              <CloseIcon />
+            </button>
             {errors[p.id] && (
               <p className="error" id={`err-${p.id}`}>
                 {errors[p.id]}
               </p>
             )}
-            <div className="chips" role="group" aria-label={`${p.name || `Person ${i + 1}`} is a`}>
-              {TYPES.map(([type, label]) => (
-                <button type="button" key={type} className="chip" aria-pressed={p.type === type} onClick={() => change(p.id, { type })}>
-                  <PersonIcon type={type} size={18} />
-                  {label}
-                </button>
-              ))}
-            </div>
           </li>
         ))}
       </ul>
@@ -63,8 +67,8 @@ export default function FamilyStep({ form, update, errors }) {
           {errors.people}
         </p>
       )}
-      <button type="button" className="button-quiet" onClick={add} disabled={people.length >= MAX_ITEMS}>
-        Add a person
+      <button type="button" className="button-add" onClick={add} disabled={people.length >= MAX_ITEMS}>
+        <PlusIcon /> Add a person
       </button>
       {!IS_MOCK && <p className="note">Names, health tags and plans are saved with your result. Nicknames work fine.</p>}
     </section>

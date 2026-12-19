@@ -1,5 +1,6 @@
 import { airCategory, airColor, dropPercent, otherGoodTimes, STATUS_LABELS } from "../lib/summary.js";
 import { formatTime, friendlyTimes } from "../lib/time.js";
+import { ChevronIcon } from "./icons.jsx";
 import LanguagePick from "./LanguagePick.jsx";
 import VoiceButton from "./VoiceButton.jsx";
 
@@ -98,7 +99,9 @@ export default function PlanCard({ plan, activity, plans, lang, onLang, date }) 
       )}
       {!indoors && others.length > 0 && (
         <details>
-          <summary>Other good times</summary>
+          <summary>
+            Other good times <ChevronIcon />
+          </summary>
           <ul>
             {others.map((o) => (
               <li key={o.start}>

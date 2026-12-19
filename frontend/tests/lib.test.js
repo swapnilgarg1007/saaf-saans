@@ -1,4 +1,5 @@
 import { cleanestAhead, OPENING_DATE, OPENING_HOURS, pmAt } from "../src/lib/openingDay.js";
+import { durationOptions, formatDuration, timeOptions } from "../src/lib/options.js";
 import { cleanestStretch, smoothPath } from "../src/lib/dayCurve.js";
 import { LIMITS, strictestLimit } from "../src/lib/limits.js";
 import assert from "node:assert/strict";
@@ -130,4 +131,15 @@ test("the smog curve stays within the forecast and the cleanest stretch is right
   assert.deepEqual(cleanestStretch(response.timeline), { start: "12:00", end: "18:00" });
   const ys = [...smoothPath([[0, 10], [10, 50], [20, 48], [30, 5]]).matchAll(/,(-?[\d.]+)/g)].map((m) => Number(m[1]));
   assert.ok(Math.min(...ys) >= 5 && Math.max(...ys) <= 50);
+});
+
+test("dropdown options always include the plan's own time and length", () => {
+  assert.equal(formatDuration(90), "1 h 30 min");
+  assert.equal(formatDuration(60), "1 h");
+  assert.equal(formatDuration(45), "45 min");
+  assert.equal(durationOptions(90).filter((o) => o.value === 90).length, 1);
+  assert.deepEqual(durationOptions(35).map((o) => o.value).slice(3, 6), [30, 35, 40]);
+  assert.equal(timeOptions("06:30").length, 96);
+  const odd = timeOptions("08:40").map((o) => o.value);
+  assert.equal(odd[odd.indexOf("08:40") - 1], "08:30");
 });

@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { CITIES } from "../lib/cities.js";
-import { findLocation } from "../lib/findLocation.js";
 import { cleanestAhead, fetchHours, OPENING_HOURS, pmAt } from "../lib/openingDay.js";
 import { airCategory, airColor } from "../lib/summary.js";
 import { formatTime, istMinutesNow, toHHMM } from "../lib/time.js";
 import { reducedMotion, usePlayhead } from "../lib/usePlayhead.js";
 import { createScene } from "../scene/renderer.js";
-import { PinIcon } from "./icons.jsx";
+import CityPicker from "./CityPicker.jsx";
 
 const REFRESH_MS = 10 * 60 * 1000;
 
@@ -63,43 +61,6 @@ function useNow() {
   return now;
 }
 
-function PlacePicker({ location, replay, onPick }) {
-  const [state, setState] = useState({ busy: false, error: "" });
-  const choose = async (value) => {
-    setState({ busy: false, error: "" });
-    if (value !== "locate") return onPick(CITIES.find((c) => c.name === value) || location);
-    setState({ busy: true, error: "" });
-    try {
-      onPick(await findLocation());
-      setState({ busy: false, error: "" });
-    } catch (e) {
-      setState({ busy: false, error: e.message });
-    }
-  };
-  const known = CITIES.some((c) => c.name === location.name);
-  return (
-    <div className="place">
-      <label className="place-picker">
-        <PinIcon />
-        <span className="sr-only">City</span>
-        <select value={location.name} disabled={replay || state.busy} onChange={(e) => choose(e.target.value)}>
-          {!known && <option value={location.name}>{location.name}</option>}
-          {CITIES.map((c) => (
-            <option key={c.name}>{c.name}</option>
-          ))}
-          <option value="locate">Use my location</option>
-        </select>
-      </label>
-      {state.busy && <p role="status">Finding you…</p>}
-      {state.error && (
-        <p className="place-error" role="alert">
-          {state.error}
-        </p>
-      )}
-    </div>
-  );
-}
-
 /** The first screen: the air outside right now, and the box to describe your day. */
 export default function OpeningScreen({ header, location, replay, onPick, children }) {
   const { hours, status } = useForecast(location, replay);
@@ -141,7 +102,7 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
             {children}
           </div>
           <section className="reading" aria-label={`Air in ${location.name}`}>
-            <PlacePicker location={location} replay={replay} onPick={onPick} />
+            <CityPicker label="City" className="dropdown-sky" align="right" location={location} disabled={replay} onPick={onPick} />
             {shown == null ? (
               <p className="reading-wait" role="status">
                 {status === "loading" ? "Reading the forecast…" : "The live forecast isn't available right now. You can still plan your day."}

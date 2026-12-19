@@ -11,11 +11,13 @@ import PlansStep, { newPlan } from "./components/PlansStep.jsx";
 import Results from "./components/Results.jsx";
 import { CITIES } from "./lib/cities.js";
 import { buildRequest, fromParsed, REPLAY, validate } from "./lib/request.js";
-import { istDate } from "./lib/time.js";
+import { formatDate, istDate } from "./lib/time.js";
 import sample from "./mock/sample-request.json";
 
 // For recording the demo: open the site with ?demo to use one saved Delhi day, so every take has the same numbers.
 const DEMO = new URLSearchParams(window.location.search).has("demo");
+
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function emptyForm() {
   const people = [{ id: "p1", name: "", type: "healthy_adult" }];
@@ -24,6 +26,7 @@ function emptyForm() {
 
 export default function App() {
   const [form, setForm] = useState(emptyForm);
+  const [filled, setFilled] = useState(0); // goes up when the whole form is replaced, so finished plans show folded
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState(null);
@@ -70,6 +73,7 @@ export default function App() {
   };
 
   const loadExample = () => {
+    setFilled((n) => n + 1);
     update({
       location: sample.location,
       date: istDate(1),
@@ -80,6 +84,7 @@ export default function App() {
   };
 
   const fillFromText = (parsed) => {
+    setFilled((n) => n + 1);
     update(fromParsed(parsed));
     setFailure(null);
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -175,7 +180,7 @@ export default function App() {
               <fieldset className="steps" disabled={loading}>
                 <LocationStep form={form} update={update} />
                 <FamilyStep form={form} update={update} errors={errors} />
-                <PlansStep form={form} update={update} errors={errors} />
+                <PlansStep key={filled} form={form} update={update} errors={errors} />
               </fieldset>
               <div className="submit">
                 {failure && (
@@ -188,9 +193,17 @@ export default function App() {
                     )}
                   </div>
                 )}
-                <button type="submit" className="button-main button-plan" disabled={loading}>
-                  Plan my day
-                </button>
+                <div className="submit-row">
+                  <p>
+                    <b>
+                      {count(form.people.length, "person", "people")}, {count(form.plans.length, "plan", "plans")}
+                    </b>
+                    {form.replay ? REPLAY.location.name : form.location.name}, {formatDate(form.replay ? REPLAY.date : form.date)}
+                  </p>
+                  <button type="submit" className="button-main button-plan" disabled={loading}>
+                    Plan my day
+                  </button>
+                </div>
                 <p className="loading" role="status">
                   {loading && <span className="haze-loader" aria-hidden="true"><i /><i /><i /><i /><i /></span>}
                   {loading && (form.replay ? "Reading the saved smog forecast…" : form.date === istDate(1) ? "Reading tomorrow's smog forecast…" : "Reading the smog forecast…")}

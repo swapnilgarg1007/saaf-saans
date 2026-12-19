@@ -53,41 +53,41 @@ export default function Results({ request, result, onEdit, shared = false, expir
           {shared ? "Plan your own day" : "Edit plans"}
         </button>
       </div>
-      {avoided && (
-        <section className="avoided" aria-label="Smog avoided">
-          <p className="avoided-num">
-            <span className="avoided-from">{avoided.before}</span>
-            <span aria-hidden="true"> → </span>
-            <span className="avoided-to">{avoided.after}</span>
-            <span className="avoided-unit"> µg/m³·h</span>
-          </p>
-          <div>
-            <p className="avoided-head">
-              Smog avoided: {avoided.pct}% less PM2.5 breathed outdoors
-            </p>
-            <p className="note">
-              {smogAvoidedLine(avoided)} Exposure is the PM2.5 level times the hours spent outside, before and after the moves.
-            </p>
-          </div>
-        </section>
-      )}
       {shared && (
         <p className="notice" role="status">
           Someone in your family shared this plan with you.
           {expiresAt ? ` It's kept until ${new Date(expiresAt * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}.` : ""}
         </p>
       )}
-      {scored.length > 0 && (
-        <div className="listen">
-          <div className="listen-text">
-            <h3>Hear the plan</h3>
-            <p>For family members who'd rather listen than read. Spoken by Amazon Polly.</p>
+      <div className="glance">
+        {avoided && (
+          <section className="avoided" aria-label="Smog avoided">
+            <p className="avoided-num">
+              <span className="avoided-from">{avoided.before}</span>
+              <span aria-hidden="true"> → </span>
+              <span className="avoided-to">{avoided.after}</span>
+              <span className="avoided-unit"> µg/m³·h</span>
+            </p>
+            <div>
+              <p className="avoided-head">{avoided.pct}% less PM2.5 breathed outdoors</p>
+              <p className="note">
+                {smogAvoidedLine(avoided)} Exposure is the PM2.5 level times the hours spent outside, before and after the moves.
+              </p>
+            </div>
+          </section>
+        )}
+        {scored.length > 0 && (
+          <div className="listen">
+            <div className="listen-text">
+              <h3>Hear the plan</h3>
+              <p>For family members who'd rather listen than read. Spoken by Amazon Polly.</p>
+            </div>
+            <LanguagePick name="voice-lang" lang={lang} onChange={setLang} />
+            <VoiceButton plans={scored} lang={lang} date={result.date} label="Play for the whole family" className="voice-family" />
           </div>
-          <LanguagePick name="voice-lang" lang={lang} onChange={setLang} />
-          <VoiceButton plans={scored} lang={lang} date={result.date} label="Play for the whole family" className="voice-family" />
-        </div>
-      )}
-      {!shared && result.share_id && <ShareBar result={result} />}
+        )}
+        {!shared && result.share_id && <ShareBar result={result} />}
+      </div>
       {notice && (
         <p className="notice" role="status">
           {notice}

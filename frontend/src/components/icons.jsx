@@ -65,3 +65,19 @@ export function MicIcon({ size = 20 }) {
     </svg>
   );
 }
+
+const small = { viewBox: "0 0 24 24", width: 18, height: 18, "aria-hidden": true, ...stroke };
+
+export const ChevronIcon = () => <svg {...small} className="chevron"><path d="m6 9.500 6 6 6-6" /></svg>;
+export const CheckIcon = () => <svg {...small} className="check" strokeWidth="2.600"><path d="m5 12.500 4.500 4.500L19 7.500" /></svg>;
+export const CloseIcon = () => <svg {...small}><path d="M6 6l12 12M18 6 6 18" /></svg>;
+export const PlusIcon = () => <svg {...small}><path d="M12 5v14M5 12h14" /></svg>;
+export const TargetIcon = () => <svg {...small} width={20} height={20}><circle cx="12" cy="12" r="6" /><path d="M12 2.500V6M12 18v3.500M2.500 12H6M18 12h3.500" /></svg>;
+
+const KIND_PATHS = {
+  sport: <><circle cx="12" cy="12" r="8.500" /><path d="M6 6.200c3 3 3 8.600 0 11.600M18 6.200c-3 3-3 8.600 0 11.600" /></>,
+  exercise: PATHS.healthy_adult,
+  commute: <><circle cx="6" cy="16" r="3.800" /><circle cx="18" cy="16" r="3.800" /><path d="M6 16l3.500-7h6L18 16M9.500 9l3.500 7 2.500-7M8 9h3M15.500 9 15 6.500h2" /></>,
+  other: <><rect x="4" y="5.500" width="16" height="14.500" rx="2.500" /><path d="M4 10.500h16M8.500 3.500v4M15.500 3.500v4" /></>,
+};
+export const KindIcon = ({ kind }) => <svg {...small} width={22} height={22}>{KIND_PATHS[kind] || KIND_PATHS.other}</svg>;

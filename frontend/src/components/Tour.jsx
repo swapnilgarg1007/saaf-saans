@@ -9,7 +9,7 @@ const STEPS = [
   { sel: ".describe", title: "Describe your day", text: "Type or say your family's day in plain words: who's going, any health conditions, and fixed times like school or office. Tap Speak to talk in English or Hindi, or tap Try Meera's day to see an example." },
   { sel: '[aria-labelledby="step-where"]', title: "Where and when", text: "Pick your city and the day to plan. Saaf Saans reads that day's hourly air-quality forecast." },
   { sel: '[aria-labelledby="step-family"]', title: "Who's going", text: "Mark children, elders and anyone with asthma or a heart condition. Each plan uses the strictest limit of the people going." },
-  { sel: ".step-plans", title: "Your plans", text: "Give each plan its usual time and the window it can move in. A note like \u201cschool 8 to 2\u201d keeps those hours free." },
+  { sel: ".step-plans", title: "Your plans", text: "Tap a plan to edit it. Set its usual time and the window it can move in. A note like \u201cschool 8 to 2\u201d keeps those hours free." },
   { sel: ".button-plan", title: "Plan my day", text: "Every plan moves to the cleanest time that still fits your day, with the reason in one line." },
   // Results
   { sel: ".results-head", title: "Your plan at a glance", text: "How many plans moved, and how much cleaner the air is at the new times." },
