@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { IS_MOCK } from "../api.js";
 import { summarise } from "../lib/summary.js";
+import { stationNote } from "../lib/station.js";
 import { formatDate } from "../lib/time.js";
 import AskChat from "./AskChat.jsx";
 import PlanCard from "./PlanCard.jsx";
@@ -80,6 +81,11 @@ export default function Results({ request, result, onEdit, shared = false, expir
       {notice && (
         <p className="notice" role="status">
           {notice}
+        </p>
+      )}
+      {result.station && (
+        <p className="notice notice-station" role="status">
+          {stationNote(result.station)}
         </p>
       )}
       <Timeline timeline={result.timeline} plans={result.plans} />

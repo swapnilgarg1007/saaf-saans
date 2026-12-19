@@ -22,6 +22,7 @@ The air changes a lot within one day. On 19 December 2026 the forecast for Delhi
 
 - **Plans the family's day.** Add each outdoor plan and who's going. Saaf Saans moves each plan to the cleanest time that still fits, and explains why in one line, for example *"Move Papa's walk from 7 AM to 3 PM, when PM2.5 falls from about 91 to 41."*
 - **Reads plain words, typed or spoken.** *"Papa has asthma and walks at 7. Aarav has cricket 6:30 till 8, then school from 8 to 2."* fills in the whole form for the family to check. Tap **Speak** to say it in English or Hindi: Amazon Transcribe writes it down live as you talk.
+- **Checks the forecast against real monitors.** The 45 km model is compared with the nearest CPCB station's latest PM2.5 (through OpenAQ), and the next few hours are nudged to match, with the station named on the results page.
 - **Works around real life.** School and office hours in a note are kept free. If no hour is safe, it suggests doing the activity indoors, or wearing an N95 for a commute that can't move.
 - **Speaks to the people at risk.** Amazon Polly reads each person's plan aloud in **Hindi** or English, with captions.
 - **Shares on WhatsApp.** A link that works for 7 days lets Papa open the plan on his own phone and press "Play for Papa".
@@ -84,7 +85,7 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **It still works without the AI.** If Bedrock is slow or unavailable, the app returns a rules-only plan instead of an error.
 - **The voice can't drift.** The spoken script comes from fixed templates, not the model.
 
-Each of these has a test. There are 79 backend tests in `backend/tests` and frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 85 backend tests in `backend/tests` and frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 
@@ -166,5 +167,6 @@ docs/       Notes for the team
 ## Credits
 
 - Air-quality data: [Open-Meteo.com](https://open-meteo.com/), from the [Copernicus Atmosphere Monitoring Service (CAMS)](https://atmosphere.copernicus.eu/).
+- Station readings: [OpenAQ](https://openaq.org/), from CPCB and other government monitors.
 - Typeface: Anek Latin by Ek Type, SIL Open Font License.
 - Demo video narration: Amazon Polly (Kajal), made with `backend/make_voiceover.py`.

@@ -91,3 +91,11 @@ test("the cleanest hour ahead is in the daytime, in the future, and really clean
   assert.equal(cleanestAhead(two, 15 * 60), null);
   assert.equal(pmAt([null, null], 30), null);
 });
+
+test("the station note says where the check came from and how much it applies", async () => {
+  const { stationNote } = await import("../src/lib/station.js");
+  const st = { name: "ITO, Delhi - CPCB", provider: "CPCB", distance_km: 3.4, pm2_5: 140, model_pm2_5: 100, measured_local: "09:00", applies_to_plan_day: true };
+  assert.match(stationNote(st), /^Checked against the monitoring station ITO, Delhi - CPCB, 3.4 km away: 140 µg\/m³ at 9\sAM, when the model said 100\. The next few hours/);
+  assert.match(stationNote({ ...st, name: "Anand Vihar", applies_to_plan_day: false }), /Anand Vihar \(CPCB\).*only nudges tomorrow/);
+  assert.equal(stationNote(null), "");
+});

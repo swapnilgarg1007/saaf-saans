@@ -18,7 +18,21 @@ DEFAULT_REPLAY = "delhi_2026-12-18.json"
 SOURCE = "Open-Meteo, CAMS global air-quality forecast (about 45 km, 3-hourly model)"
 
 
+_RAW_CACHE: dict = {}  # (lat, lon, days) -> (expires, raw); a warm Lambda reuses it for 10 minutes
+
+
 def fetch_raw(lat: float, lon: float, days: int = 3) -> dict:
+    import time
+    key = (round(lat, 3), round(lon, 3), days)
+    hit = _RAW_CACHE.get(key)
+    if hit and hit[0] > time.time():
+        return hit[1]
+    raw = _fetch_raw(lat, lon, days)
+    _RAW_CACHE[key] = (time.time() + 600, raw)
+    return raw
+
+
+def _fetch_raw(lat: float, lon: float, days: int = 3) -> dict:
     query = urllib.parse.urlencode({
         "latitude": lat,
         "longitude": lon,

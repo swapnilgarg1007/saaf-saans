@@ -3,6 +3,11 @@ Transform: AWS::Serverless-2016-10-31
 Description: Saaf Saans - plans a family's day around winter smog (Strands agent + Amazon Nova Lite on Bedrock)
 
 Parameters:
+  OpenAQKey:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: Free OpenAQ API key for nearby station readings. Leave empty to use the model forecast alone.
   ModelId:
     Type: String
     Default: amazon.nova-lite-v1:0
@@ -73,6 +78,7 @@ Resources:
           USE_AGENT: !Ref UseAgent
           TABLE_NAME: !Ref PlansTable
           ALLOWED_ORIGIN: !Join [",", !Ref AllowedOrigin]
+          OPENAQ_API_KEY: !Ref OpenAQKey
       Policies:
         - DynamoDBWritePolicy:
             TableName: !Ref PlansTable

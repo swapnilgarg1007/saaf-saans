@@ -127,8 +127,28 @@ def _prepare(req: dict):
     loc = req["location"]
     date = req.get("date") or datetime.now(IST).strftime("%Y-%m-%d")
     hourly, used_date, source = get_hourly(float(loc["lat"]), float(loc["lon"]), date, bool(req.get("replay")))
+    station = None
+    if not req.get("replay") and "saved forecast" not in source:
+        hourly, station = _station_adjust(float(loc["lat"]), float(loc["lon"]), used_date, hourly)
     planned = plan_day(req["people"], req["plans"], hourly, _not_before(used_date, bool(req.get("replay"))))
+    planned["station"] = station
     return loc, hourly, used_date, source, planned
+
+
+def _station_adjust(lat: float, lon: float, date: str, hourly: dict):
+    """Nudge the model toward the nearest monitoring station's latest reading (see stations.py)."""
+    import stations
+    from forecast import fetch_raw, hourly_for_date
+    reading = stations.nearest_reading(lat, lon)
+    if not reading:
+        return hourly, None
+    try:
+        at = datetime.fromisoformat(reading["measured_at"]).astimezone(IST)
+        model_now = hourly_for_date(fetch_raw(lat, lon), at.strftime("%Y-%m-%d")).get(at.hour)
+        return stations.adjust(hourly, date, model_now, reading)
+    except Exception as e:
+        print(f"station adjust failed: {e}")
+        return hourly, None
 
 
 def _save(req: dict, result: dict) -> str | None:
@@ -206,6 +226,8 @@ def handle_plan(req: dict) -> dict:
         plans = fallback_decisions(planned)
     result = {"date": date, "location": loc, "timeline": planned["timeline"], "plans": plans,
               "source": source, "disclaimer": DISCLAIMER, "agent_used": agent_used}
+    if planned.get("station"):
+        result["station"] = planned["station"]
     if agent_error:
         print(f"agent fallback: {agent_error}")
     share_id = _save(req, result)

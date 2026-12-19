@@ -454,3 +454,5 @@ a.button-main:hover { background: var(--ink); }
 .lang-pick button:disabled { cursor: default; opacity: 0.7; }
 .lang-pick button:focus-visible { outline: 3px solid var(--night); outline-offset: -5px; }
 @media (prefers-reduced-motion: reduce) { .button-mic.is-on::after { transition: none; transform: none; } }
+
+.notice-station { border-left-color: var(--good, #3f9468); }
