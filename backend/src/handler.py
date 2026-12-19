@@ -327,6 +327,21 @@ def handle_listen(body) -> dict:
                            "language": listen.LANGUAGES.get(lang, "en-IN or hi-IN"), "max_seconds": 60})
 
 
+def handle_station(query: dict) -> dict:
+    """The nearest government monitor's latest PM2.5, for the opening screen. Null when there isn't one."""
+    import stations
+    try:
+        lat, lon = float(query.get("lat", "")), float(query.get("lon", ""))
+    except ValueError:
+        return _response(400, {"error": "Give lat and lon."})
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return _response(400, {"error": "Location lat and lon are out of range."})
+    reading = stations.nearest_reading(lat, lon)
+    if reading:
+        reading = dict(reading, measured_local=datetime.fromisoformat(reading["measured_at"]).astimezone(IST).strftime("%H:%M"))
+    return _response(200, {"station": reading})
+
+
 def lambda_handler(event, context):
     if event.get("warm"):  # the 5-minute EventBridge schedule
         return handle_warm()
@@ -340,6 +355,8 @@ def lambda_handler(event, context):
             return handle_warm()
         if path.startswith("/shared/"):
             return handle_shared(path.rsplit("/", 1)[-1].lower())
+        if path.endswith("/station"):
+            return handle_station(event.get("queryStringParameters") or {})
         return _response(404, {"error": "Not found"})
     try:
         body = json.loads(event.get("body") or "{}")

@@ -56,6 +56,17 @@ export function warmUp() {
   fetch(`${API_URL}/warm`, { mode: "no-cors" }).catch(() => {});
 }
 
+/** The nearest government monitor's latest PM2.5 ({ name, provider, distance_km, pm2_5, measured_local }), or null. */
+export async function getStation({ lat, lon }, signal) {
+  if (IS_MOCK) return null;
+  try {
+    const r = await fetch(`${API_URL}/station?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, { signal });
+    return r.ok ? (await r.json()).station || null : null;
+  } catch {
+    return null; // the model forecast on its own is still shown
+  }
+}
+
 /** A plan someone shared: { request, result, expires_at }. */
 export async function getShared(id) {
   if (IS_MOCK) return (await import("./mock/index.js")).mockShared();

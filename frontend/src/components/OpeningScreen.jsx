@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { getStation } from "../api.js";
 import { cleanestAhead, fetchHours, OPENING_HOURS, pmAt } from "../lib/openingDay.js";
 import { airCategory, airColor } from "../lib/summary.js";
 import { formatTime, istMinutesNow, toHHMM } from "../lib/time.js";
@@ -52,6 +53,19 @@ function useForecast(location, replay) {
   return { hours: state.hours, status: state.hours ? "live" : "failed" }; // never another city's numbers
 }
 
+/** The nearest monitoring station's latest reading, so the model number sits next to a measured one. */
+function useStation(location, replay) {
+  const [station, setStation] = useState({ key: "", reading: null });
+  const key = replay ? "" : `${location.lat},${location.lon}`;
+  useEffect(() => {
+    if (!key) return undefined;
+    const control = new AbortController();
+    getStation(location, control.signal).then((reading) => !control.signal.aborted && setStation({ key, reading }));
+    return () => control.abort();
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return station.key === key ? station.reading : null;
+}
+
 function useNow() {
   const [now, setNow] = useState(() => istMinutesNow());
   useEffect(() => {
@@ -64,6 +78,7 @@ function useNow() {
 /** The first screen: the air outside right now, and the box to describe your day. */
 export default function OpeningScreen({ header, location, replay, onPick, children }) {
   const { hours, status } = useForecast(location, replay);
+  const station = useStation(location, replay);
   const clock = useNow();
   // The saved demo day opens on the saved morning, so it looks the same every time.
   const now = replay ? 7 * 60 : clock;
@@ -114,6 +129,13 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
                 <p className="reading-air">
                   <b className={`reading-tag air-${airColor(shown)}`}>{airCategory(shown)}</b> PM2.5
                 </p>
+                {station && at === 0 && (
+                  <p className="reading-station">
+                    Measured nearby: <b>{station.pm2_5}</b> at {station.name}
+                    {station.provider && !station.name.includes(station.provider) ? ` (${station.provider})` : ""}, {station.distance_km} km
+                    away, {formatTime(station.measured_local)}
+                  </p>
+                )}
               </>
             )}
             {hours &&
@@ -129,7 +151,10 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
           </section>
         </div>
         <p className="opening-source">
-          {status === "live" && "Live CAMS forecast for this hour, not a street sensor."}
+          {status === "live" &&
+            (station
+              ? "Big number: CAMS forecast for this hour. Measured nearby: a government monitor, through OpenAQ."
+              : "Live CAMS forecast for this hour, not a street sensor.")}
           {replay && "Saved Delhi forecast for 19 December."}
         </p>
       </div>

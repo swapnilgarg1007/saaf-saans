@@ -135,6 +135,12 @@ Resources:
             ApiId: !Ref SaafSaansApi
             Path: /shared/{id}
             Method: GET
+        Station:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /station
+            Method: GET
         Warm:
           Type: HttpApi
           Properties:
