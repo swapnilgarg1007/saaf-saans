@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 const STEPS = [
   // Planner
   { sel: ".describe", title: "Describe your day", text: "Type or say your family's day in plain words: who's going, any health conditions, and fixed times like school or office. Tap Speak to talk in English or Hindi, or tap Try Meera's day to see an example." },
+  { sel: ".air", title: "The best time to go out", text: "Slide through the day. The face and the colours follow the PM2.5 forecast, and hours that are fine for everyone have snow on them." },
   { sel: '[aria-labelledby="step-where"]', title: "Where and when", text: "Pick your city and the day to plan. Saaf Saans reads that day's hourly air-quality forecast." },
   { sel: '[aria-labelledby="step-family"]', title: "Who's going", text: "Mark children, elders and anyone with asthma or a heart condition. Each plan uses the strictest limit of the people going." },
   { sel: ".step-plans", title: "Your plans", text: "Tap a plan to edit it. Set its usual time and the window it can move in. A note like \u201cschool 8 to 2\u201d keeps those hours free." },

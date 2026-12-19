@@ -15,7 +15,7 @@ import { formatDate, istDate } from "./lib/time.js";
 import sample from "./mock/sample-request.json";
 
 // For recording the demo: open the site with ?demo to use one saved Delhi day, so every take has the same numbers.
-const DEMO = new URLSearchParams(window.location.search).has("demo");
+const DEMO = new URLSearchParams(window.location.search).has("demo") || import.meta.env.VITE_DEMO === "true";
 
 /** The current address with ?plan=<id> set or removed, keeping ?demo. */
 function addressWithPlan(id) {
@@ -52,6 +52,7 @@ function emptyForm() {
 export default function App() {
   const [form, setForm] = useState(emptyForm);
   const [filled, setFilled] = useState(0); // goes up when the whole form is replaced, so finished plans show folded
+  const [manual, setManual] = useState(false); // the form stays folded until the family needs it
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState(null);
@@ -131,6 +132,7 @@ export default function App() {
   const editPlans = () => {
     window.history.pushState(null, "", addressWithPlan(null));
     setPlanned(null);
+    setManual(true);
     requestAnimationFrame(() => document.getElementById("manual")?.scrollIntoView({ block: "start" }));
   };
 
@@ -150,7 +152,13 @@ export default function App() {
     setFailure(null);
   };
 
+  const openForm = () => {
+    setManual(true);
+    requestAnimationFrame(() => document.getElementById("manual")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+
   const fillFromText = (parsed) => {
+    setManual(true);
     setFilled((n) => n + 1);
     update(fromParsed(parsed));
     setFailure(null);
@@ -214,7 +222,7 @@ export default function App() {
               {sharedError} You can plan your own day here.
             </p>
           )}
-          <DescribeDay onFill={fillFromText} onPlan={() => submit()} disabled={loading} text={describe} onText={setDescribe} />
+          <DescribeDay onFill={fillFromText} onPlan={() => submit()} disabled={loading} text={describe} onText={setDescribe} onManual={manual ? undefined : openForm} />
         </OpeningScreen>
       )}
       <div className="page">
@@ -237,9 +245,10 @@ export default function App() {
           />
         ) : (
           <main>
+            {manual && (
+            <>
             <div className="manual" id="manual">
               <h2>Check the details</h2>
-              <p className="note">Fill these in yourself, or let the box at the top do it.</p>
               <button type="button" className="button-quiet" onClick={loadExample} disabled={loading}>
                 Load Meera's example
               </button>
@@ -286,6 +295,8 @@ export default function App() {
                 </p>
               </div>
             </form>
+            </>
+            )}
             <HowItWorks />
           </main>
         )}

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { IS_MOCK } from "../api.js";
 import { alsoLine, forecastNotice, headline, stationLine, t } from "../lib/i18n.js";
 import AskChat from "./AskChat.jsx";
+import Face from "./Face.jsx";
 import LanguagePick from "./LanguagePick.jsx";
+import LiveText from "./LiveText.jsx";
 import PlanCard from "./PlanCard.jsx";
 import ShareBar from "./ShareBar.jsx";
 import Timeline from "./Timeline.jsx";
@@ -28,9 +30,10 @@ export default function Results({ request, result, onEdit, shared = false, expir
   return (
     <main className="results" lang={ui === "hi" ? "hi" : undefined}>
       <div className="results-head">
-        <div>
+        <Face mood={scored.some((p) => p.status === "moved") ? "grin" : scored.some((p) => p.mask_advised) ? "mask" : scored.some((p) => p.status === "indoor_swap") ? "meh" : "smile"} />
+        <div className="results-say">
           <h2 ref={heading} tabIndex={-1}>
-            {headline(result.plans, result.date, ui)}
+            {ui === "hi" ? headline(result.plans, result.date, ui) : <LiveText>{headline(result.plans, result.date, ui)}</LiveText>}
           </h2>
           {also && <p className="results-also">{also}</p>}
           <p>
@@ -38,7 +41,7 @@ export default function Results({ request, result, onEdit, shared = false, expir
           </p>
         </div>
         <div className="results-actions">
-          {shared && <LanguagePick name="ui-lang" lang={ui} onChange={setUi} label={tx.uiLang} className="segmented-light" />}
+          {shared && <LanguagePick name="ui-lang" lang={ui} onChange={setUi} label={tx.uiLang} />}
           <button type="button" className="button-quiet" onClick={onEdit}>
             {shared ? tx.ownDay : tx.edit}
           </button>

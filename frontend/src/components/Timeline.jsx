@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { cleanestStretch, smoothPath } from "../lib/dayCurve.js";
+import { cleanestStretch } from "../lib/dayCurve.js";
 import { strictestLimit } from "../lib/limits.js";
 import { t } from "../lib/i18n.js";
+import { airRamp, css } from "../lib/pixels.js";
 import { categoryRuns, smogAvoided } from "../lib/summary.js";
 import { toMinutes } from "../lib/time.js";
 
@@ -81,20 +82,8 @@ export default function Timeline({ timeline, plans, request, ui = "en" }) {
   const top = Math.max(60, (strict?.limit || 0) * 1.08, ...timeline.map((b) => b.pm2_5));
   const y = (pm) => 100 - (pm / top) * 100;
   const mid = (b) => (toMinutes(b.start) + toMinutes(b.end)) / 2;
-  const points = timeline.map((b) => [mid(b), y(b.pm2_5)]);
-  const line = smoothPath([[toMinutes(timeline[0].start), points[0][1]], ...points, [toMinutes(timeline.at(-1).end), points.at(-1)[1]]]);
-  const x0 = toMinutes(timeline[0].start);
-  const x1 = toMinutes(timeline.at(-1).end);
   const clean = cleanestStretch(timeline);
   const runs = categoryRuns(timeline);
-  // Each category keeps its own colour, with a short blend where one meets the next.
-  const stops = runs.flatMap((r) => {
-    const a = toMinutes(r.start);
-    return [
-      [Math.max(x0, a + (a > x0 ? 25 : 0)), r.color],
-      [Math.min(x1, a + r.span * 180 - 25), r.color],
-    ];
-  });
   const point = (e) => {
     const box = e.currentTarget.getBoundingClientRect();
     const minutes = ((e.clientX - box.left) / box.width) * DAY;
@@ -120,26 +109,10 @@ export default function Timeline({ timeline, plans, request, ui = "en" }) {
 
         <div className="clock-row">
           <div className="smog" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setHover(null)}>
-            <svg viewBox={`0 0 ${DAY} 100`} preserveAspectRatio="none" aria-hidden="true">
-              <defs>
-                <linearGradient id="smog-air" gradientUnits="userSpaceOnUse" x1={x0} x2={x1} y1="0" y2="0">
-                  {stops.map(([at, color], i) => (
-                    <stop key={i} offset={(at - x0) / (x1 - x0)} style={{ stopColor: `var(--${color})` }} />
-                  ))}
-                </linearGradient>
-                <linearGradient id="smog-fade" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0" stopColor="#fff" stopOpacity="0.85" />
-                  <stop offset="1" stopColor="#fff" stopOpacity="0.22" />
-                </linearGradient>
-                <mask id="smog-mask" maskUnits="userSpaceOnUse" x="0" y="0" width={DAY} height="100">
-                  <rect width={DAY} height="100" fill="url(#smog-fade)" />
-                </mask>
-              </defs>
-              <g mask="url(#smog-mask)">
-                <path d={`${line} L${x1},100 L${x0},100 Z`} fill="url(#smog-air)" />
-              </g>
-              <path d={line} fill="none" stroke="url(#smog-air)" strokeWidth="4" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-            </svg>
+            {timeline.map((b) => (
+              <span key={b.start} className={`smog-block ${strict && b.pm2_5 <= strict.limit ? "smog-clean" : ""}`} aria-hidden="true"
+                style={{ left: pct(toMinutes(b.start)), width: pct(toMinutes(b.end) - toMinutes(b.start)), top: `${y(b.pm2_5)}%`, "--b": css(airRamp(b.pm2_5)) }} />
+            ))}
             {over && <span className="smog-cursor" style={{ left: pct(toMinutes(over.start)), width: pct(toMinutes(over.end) - toMinutes(over.start)) }} aria-hidden="true" />}
             {strict && (
               <div className="limit" style={{ top: `${y(strict.limit)}%` }} aria-hidden="true">

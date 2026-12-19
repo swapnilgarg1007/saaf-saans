@@ -20,10 +20,10 @@ The air changes a lot within one day. In the forecast issued on 18 December 2026
 
 ## What Saaf Saans does
 
-- **Shows the air right now.** The opening screen draws your city under its live PM2.5 forecast: the thicker the smog in the picture, the worse the air. Next to the forecast it shows what the nearest government monitor measured, for example *"Measured nearby: 142 at ITO (CPCB), 3.4 km away"*. One tap shows the cleanest hour ahead.
+- **Shows the air right now.** A small widget has one face and one slider for the next 24 hours. The face, the sky and the colours follow the PM2.5 forecast, hours that are fine for everyone have snow on them, and it rolls to the best time to go out on its own. Below it is what the nearest government monitor measured, for example *"Measured nearby: 142 at ITO (CPCB), 3.4 km away"*.
 - **Plans the family's day.** Add each outdoor plan and who's going. Saaf Saans moves each plan to the cleanest time that still fits, and explains why in one line, for example *"Move Papa's walk from 7 AM to 3 PM, when PM2.5 falls from about 91 to 41."*
 - **Reads plain words, typed or spoken.** *"Papa has asthma and walks at 7. Aarav has cricket 6:30 till 8, then school from 8 to 2."* fills in the whole form for the family to check. Tap **Speak** to say it in English or Hindi: Amazon Transcribe writes it down live as you talk.
-- **Draws the day as one picture.** The smog is a curve across 24 hours, with a dashed line at the limit of the most sensitive person going out. Arrows show where each plan moved.
+- **Draws the day as one picture.** The smog is a row of blocks across 24 hours, with a dashed line at the limit of the most sensitive person going out. Arrows show where each plan moved.
 - **Shows the smog avoided.** For example "200 → 94 µg/m³·h": the PM2.5 level times the hours outdoors, before and after the moves, under the chart, with each person's percentage in the headline.
 - **Checks the forecast against real monitors.** The 45 km model is compared with the latest PM2.5 from a government station within 25 km (through OpenAQ). If the station reads higher, the next few hours are raised towards it. A lower reading never lowers the forecast, so one sensor can't make bad air look safe. The results page names the station.
 - **Works around real life.** School and office hours in a note are kept free. If no hour is safe, it suggests doing the activity indoors. A commute moves to the cleanest time it can (up to an hour either way), with an N95. Anyone going out when PM2.5 is above 90 is told to wear an N95, even if that's within their own limit.
@@ -100,7 +100,7 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **No medical advice.** Questions about medicines, inhalers or symptoms ("Papa is coughing, can he walk at 3?"), in English or Hindi, get "ask a doctor" instead of an answer.
 - **The API refuses bad requests,** such as a time window that ends before it starts, a plan with nobody going, an impossible location, or fields of the wrong type. Malformed requests get a 400, never a crash, and voice text has the same length limits as the form.
 
-Each of these has a test. There are 155 backend tests in `backend/tests` and 24 frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 155 backend tests in `backend/tests` and 25 frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 

@@ -28,7 +28,7 @@ function mockListening({ onText, onEnd }) {
 }
 
 /** Plain words (typed or spoken) -> the form below. The family still checks the form before planning. */
-export default function DescribeDay({ onFill, onPlan, disabled, text: kept = "", onText }) {
+export default function DescribeDay({ onFill, onPlan, disabled, text: kept = "", onText, onManual }) {
   // The text lives in App, so "Edit plans" comes back with it still typed.
   const [own, setOwn] = useState(kept);
   const text = onText ? kept : own;
@@ -145,7 +145,7 @@ export default function DescribeDay({ onFill, onPlan, disabled, text: kept = "",
       <p className="describe-hint">
         {canSpeak ? "Type it, or speak in English or Hindi. " : ""}Mention health conditions and fixed times like school.
       </p>
-      <div className={`composer ${listening ? "is-listening" : ""}`}>
+      <div data-snow className={`composer ${listening ? "is-listening" : ""}`}>
       <textarea
         id="describe-text"
         rows={2}
@@ -184,6 +184,11 @@ export default function DescribeDay({ onFill, onPlan, disabled, text: kept = "",
           </button>
         </div>
       </div>
+      {onManual && (
+        <button type="button" className="button-link" onClick={onManual} disabled={locked || listening}>
+          Fill it in myself
+        </button>
+      )}
       <p className="sr-only" aria-live="polite">
         {mic.on ? `${mic.language ? `Hearing ${LANGUAGE_NAMES[mic.language] || "you"}` : "Listening"}. Press Stop when you're done.` : ""}
       </p>

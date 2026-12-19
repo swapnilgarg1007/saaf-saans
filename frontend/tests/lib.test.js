@@ -1,6 +1,6 @@
 import { cleanestAhead, OPENING_DATE, OPENING_HOURS, pmAt } from "../src/lib/openingDay.js";
 import { durationOptions, formatDuration, timeOptions } from "../src/lib/options.js";
-import { cleanestStretch, smoothPath } from "../src/lib/dayCurve.js";
+import { cleanestStretch } from "../src/lib/dayCurve.js";
 import { LIMITS, strictestLimit } from "../src/lib/limits.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -127,10 +127,8 @@ test("the limit line uses the backend's limits and the most sensitive person goi
   assert.deepEqual(strictestLimit(sample, [response.plans[2]]), { name: "Meera's", limit: 120 });
 });
 
-test("the smog curve stays within the forecast and the cleanest stretch is right", () => {
+test("the cleanest stretch is right", () => {
   assert.deepEqual(cleanestStretch(response.timeline), { start: "12:00", end: "18:00" });
-  const ys = [...smoothPath([[0, 10], [10, 50], [20, 48], [30, 5]]).matchAll(/,(-?[\d.]+)/g)].map((m) => Number(m[1]));
-  assert.ok(Math.min(...ys) >= 5 && Math.max(...ys) <= 50);
 });
 
 test("dropdown options always include the plan's own time and length", () => {
@@ -197,4 +195,18 @@ test("the Hindi page translates common words and leaves the rest as typed", asyn
   assert.equal(lineHi({ activity: "Morning walk", people: ["Papa"], line_hi: "Papa, Morning walk सुबह 7 बजे ही रखिए।" }), "पापा, सैर सुबह 7 बजे ही रखिए।");
   const keys = (o) => Object.keys(o).filter((k) => k !== "disclaimer").sort();
   for (const part of [(x) => x, (x) => x.chart, (x) => x.chat, (x) => x.status]) assert.deepEqual(keys(part(t("hi"))), keys(part(t("en"))));
+});
+
+test("the widget points at the cleanest daylight hour left, and never calls bad air good", async () => {
+  const { verdictFor, widgetDay } = await import("../src/lib/airWidget.js");
+  const demo = widgetDay(OPENING_HOURS, 0, 7 * 60);
+  assert.deepEqual([demo.best, demo.fits, demo.tomorrow, demo.start], [15 * 60, true, false, 7 * 60]);
+  const night = widgetDay([...OPENING_HOURS, ...OPENING_HOURS], 21 * 60, 21 * 60 + 20); // 9:20 PM: the best hour is tomorrow's 3 PM
+  assert.deepEqual([night.from + night.best, night.tomorrow, night.start, night.pm.length], [39 * 60, true, 20, 25]);
+  const bad = widgetDay(OPENING_HOURS.map((v) => v + 60), 0, 0);
+  assert.equal(bad.fits, false);
+  assert.equal(verdictFor(101, true, false), "Stay in, or wear an N95");
+  assert.equal(verdictFor(62, true, false), "Cleanest hour, still smoggy");
+  assert.equal(verdictFor(60, false, false), "Good for everyone");
+  assert.equal(widgetDay(OPENING_HOURS.map(() => null), 0, 0), null);
 });

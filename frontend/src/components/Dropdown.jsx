@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { CheckIcon, ChevronIcon } from "./icons.jsx";
+import ListSnow from "./ListSnow.jsx";
 
 /**
  * The one dropdown used everywhere. Options are { value, label, short?, hint?, icon? }.
@@ -111,7 +112,8 @@ export default function Dropdown({ id, value, options, onChange, label, icon, di
         <ChevronIcon />
       </button>
       {open && (
-        <ul ref={list} id={`${base}-list`} role="listbox" aria-label={label} className={`dropdown-list dropdown-${align} ${up ? "dropdown-up" : ""}`}>
+        <div className={`dropdown-pop dropdown-${align} ${up ? "dropdown-up" : ""}`}>
+        <ul ref={list} id={`${base}-list`} role="listbox" aria-label={label} className="dropdown-list">
           {options.map((o, i) => (
             <li
               key={o.value}
@@ -132,6 +134,8 @@ export default function Dropdown({ id, value, options, onChange, label, icon, di
             </li>
           ))}
         </ul>
+        <ListSnow list={list} active={active} />
+        </div>
       )}
     </div>
   );
