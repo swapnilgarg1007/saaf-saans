@@ -37,13 +37,13 @@ export function otherGoodTimes(plan) {
 const STRICTNESS = ["asthma_heart", "elder", "child", "healthy_adult"];
 
 /** Two starter questions built from the family's own plan. */
-export function suggestedQuestions(request, plans) {
+export function suggestedQuestions(request, plans, words = { stillGo: (name) => `Can ${name} still go at 8?`, cleanest: "What's the cleanest hour?" }) {
   const questions = [];
   const people = [...request.people].sort((a, b) => STRICTNESS.indexOf(a.type) - STRICTNESS.indexOf(b.type));
   const moved = new Set(plans.filter((p) => p.status === "moved").map((p) => p.id));
   const person = people.find((x) => request.plans.some((p) => moved.has(p.id) && p.people.includes(x.id)));
-  if (person) questions.push(`Can ${person.name} still go at 8?`);
-  questions.push("What's the cleanest hour?");
+  if (person) questions.push(words.stillGo(person.name));
+  questions.push(words.cleanest);
   return questions;
 }
 

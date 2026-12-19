@@ -7,11 +7,16 @@ const BLOCKED = {
   en: "Your browser didn't let the sound play. Tap the button again, or read the words above.",
 };
 
+const WORDS = {
+  en: { loading: "Getting the voice…", stop: "Stop" },
+  hi: { loading: "आवाज़ आ रही है…", stop: "रोकिए" },
+};
+
 // Only one briefing plays at a time across the page.
 let active = null;
 
 /** Plays the plan aloud with Amazon Polly and shows what is being said. */
-export default function VoiceButton({ plans, person, lang, date, label, className = "" }) {
+export default function VoiceButton({ plans, person, lang, date, label, className = "", ui = "en" }) {
   const [state, setState] = useState("idle"); // idle | loading | playing
   const [caption, setCaption] = useState(null); // { text, note }
   const audio = useRef(null);
@@ -70,7 +75,7 @@ export default function VoiceButton({ plans, person, lang, date, label, classNam
     <div className={`voice ${className}`}>
       <button type="button" className={`button-voice ${state}`} onClick={play} disabled={state === "loading"} aria-pressed={state === "playing"}>
         <SpeakerIcon playing={state === "playing"} />
-        {state === "loading" ? "Getting the voice…" : state === "playing" ? "Stop" : label}
+        {state === "loading" ? WORDS[ui].loading : state === "playing" ? WORDS[ui].stop : label}
       </button>
       {caption && (
         <div className="caption" aria-live="polite">

@@ -12,11 +12,12 @@ const STEPS = [
   { sel: ".step-plans", title: "Your plans", text: "Tap a plan to edit it. Set its usual time and the window it can move in. A note like \u201cschool 8 to 2\u201d keeps those hours free." },
   { sel: ".button-plan", title: "Plan my day", text: "Every plan moves to the cleanest time that still fits your day, with the reason in one line." },
   // Results
-  { sel: ".results-head", title: "Your plan at a glance", text: "How many plans moved, and how much cleaner the air is at the new times." },
+  { sel: ".results-head", title: "Your plan at a glance", text: "How much cleaner the air is at the new times, and anything that should move indoors or needs a mask." },
+  { sel: ".play-top", title: "Hear the plan", text: "Tap to hear the whole plan read aloud, in the language picked above." },
+  { sel: ".timeline", title: "The day's smog", text: "The higher the shape, the dirtier the air. The dashed line is the limit of the most sensitive person, and the arrows show where each plan moved." },
+  { sel: ".cards", title: "Each plan", text: "The old and new time, and the reason. Play reads one person's plan aloud. Tap Why? for the limit and other times that work." },
   { sel: ".listen", title: "Hear the plan", text: "Pick \u0939\u093f\u0902\u0926\u0940 or English and play the plan aloud, for family members who would rather listen than read." },
   { sel: ".share", title: "Send it to the family", text: "Share a link on WhatsApp. It opens on any phone, with no account, and lasts 7 days." },
-  { sel: ".timeline", title: "The day's smog", text: "The higher the shape, the dirtier the air. The dashed line is the limit of the most sensitive person, and the arrows show where each plan moved." },
-  { sel: ".cards", title: "Each plan", text: "The old and new time, the reason, and the PM2.5 before and after. Play reads one person's plan aloud." },
   { sel: ".chat", title: "Ask about this plan", text: "Ask follow-up questions, like \u201cCan Papa still go at 8?\u201d. Answers come from the same forecast." },
 ];
 

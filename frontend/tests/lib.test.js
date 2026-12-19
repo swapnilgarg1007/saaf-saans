@@ -165,3 +165,36 @@ test("the Hindi headline names the plan's day, not today", async () => {
   assert.match(line, /^रविवार की योजना/);
   assert.doesNotMatch(line, /आज/);
 });
+
+const sized = (p) => ({ suggested_start: "15:00", suggested_end: "15:45", ...p });
+
+test("the results headline names who gets cleaner air, and the line below keeps the warnings", async () => {
+  const { alsoLine, headline } = await import("../src/lib/i18n.js");
+  assert.equal(headline(response.plans, "2026-12-19", "en"), "55% less smog for Papa, 52% less for Aarav");
+  const walk = sized({ id: "a", activity: "Morning walk", status: "moved", original_avg_pm2_5: 106, avg_pm2_5: 59, people: ["Papa"] });
+  const cricket = sized({ id: "b", activity: "Cricket", status: "indoor_swap", original_avg_pm2_5: 104, avg_pm2_5: 62, people: ["Aarav"] });
+  const ride = sized({ id: "c", activity: "Bike ride to office", status: "mask", mask_advised: true, original_avg_pm2_5: 109, avg_pm2_5: 109, people: ["Me"] });
+  const day = [walk, cricket, ride];
+  assert.equal(headline(day, "2026-12-20", "en"), "44% less smog on Papa's morning walk");
+  assert.equal(alsoLine(day, "en"), "Do cricket indoors. Wear an N95 for bike ride to office.");
+  assert.equal(headline(day, "2026-12-20", "hi"), "पापा के लिए 44% कम धुआँ");
+  assert.equal(alsoLine(day, "hi"), "घर के अंदर: क्रिकेट। N95 पहनिए: बाइक से ऑफ़िस जाना।");
+  // Nothing got cleaner: the headline carries the warnings itself.
+  assert.equal(headline([cricket, ride], "2026-12-20", "en"), "1 plan better indoors. 1 trip needs an N95");
+  assert.equal(alsoLine([cricket, ride], "en"), "");
+  // A move to dirtier air around school is never sold as cleaner.
+  assert.doesNotMatch(headline([{ ...walk, original_avg_pm2_5: 41, avg_pm2_5: 74 }], "2026-12-20", "en"), /less smog/);
+});
+
+test("the Hindi page translates common words and leaves the rest as typed", async () => {
+  const { activityHi, lineHi, nameHi, t, timeHiShort } = await import("../src/lib/i18n.js");
+  assert.equal(activityHi("Morning walk"), "सैर");
+  assert.equal(activityHi("Walk to school"), "Walk to school");
+  assert.equal(nameHi("Papa"), "पापा");
+  assert.equal(nameHi("Aarav"), "Aarav");
+  assert.equal(timeHiShort("06:30"), "सुबह 6:30");
+  assert.equal(timeHiShort("24:00"), "रात 12 बजे");
+  assert.equal(lineHi({ activity: "Morning walk", people: ["Papa"], line_hi: "Papa, Morning walk सुबह 7 बजे ही रखिए।" }), "पापा, सैर सुबह 7 बजे ही रखिए।");
+  const keys = (o) => Object.keys(o).filter((k) => k !== "disclaimer").sort();
+  for (const part of [(x) => x, (x) => x.chart, (x) => x.chat, (x) => x.status]) assert.deepEqual(keys(part(t("hi"))), keys(part(t("en"))));
+});

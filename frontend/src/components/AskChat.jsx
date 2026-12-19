@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { ask } from "../api.js";
+import { t } from "../lib/i18n.js";
 import { suggestedQuestions } from "../lib/summary.js";
 import { friendlyTimes } from "../lib/time.js";
 
-export default function AskChat({ request, plans }) {
+export default function AskChat({ request, plans, ui = "en" }) {
+  const tx = t(ui).chat;
   const [thread, setThread] = useState([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -26,19 +28,19 @@ export default function AskChat({ request, plans }) {
   };
 
   const asked = new Set(thread.map((m) => m.text));
-  const suggestions = suggestedQuestions(request, plans).filter((q) => !asked.has(q));
+  const suggestions = suggestedQuestions(request, plans, tx).filter((q) => !asked.has(q));
 
   return (
     <section className="chat" aria-labelledby="chat-title">
-      <h2 id="chat-title">Ask about this plan</h2>
+      <h2 id="chat-title">{tx.title}</h2>
       <div className="thread" role="log" aria-live="polite">
         {thread.map((m, i) => (
           <p key={i} className={`message message-${m.from} ${m.failed ? "error" : ""}`}>
-            <span className="sr-only">{m.from === "you" ? "You: " : "Saaf Saans: "}</span>
+            <span className="sr-only">{m.from === "you" ? tx.you : "Saaf Saans: "}</span>
             {m.text}
           </p>
         ))}
-        {busy && <p className="message message-app pending">Checking the forecast…</p>}
+        {busy && <p className="message message-app pending">{tx.pending}</p>}
       </div>
       {suggestions.length > 0 && (
         <div className="chips">
@@ -57,11 +59,11 @@ export default function AskChat({ request, plans }) {
         }}
       >
         <label className="sr-only" htmlFor="question">
-          Your question
+          {tx.label}
         </label>
-        <input id="question" value={text} maxLength={300} autoComplete="off" placeholder="Ask about today's plan…" onChange={(e) => setText(e.target.value)} />
+        <input id="question" value={text} maxLength={300} autoComplete="off" placeholder={tx.hint} onChange={(e) => setText(e.target.value)} />
         <button type="submit" className="button-main" disabled={busy || !text.trim()}>
-          Ask
+          {tx.send}
         </button>
       </form>
     </section>

@@ -24,11 +24,11 @@ The air changes a lot within one day. In the forecast issued on 18 December 2026
 - **Plans the family's day.** Add each outdoor plan and who's going. Saaf Saans moves each plan to the cleanest time that still fits, and explains why in one line, for example *"Move Papa's walk from 7 AM to 3 PM, when PM2.5 falls from about 91 to 41."*
 - **Reads plain words, typed or spoken.** *"Papa has asthma and walks at 7. Aarav has cricket 6:30 till 8, then school from 8 to 2."* fills in the whole form for the family to check. Tap **Speak** to say it in English or Hindi: Amazon Transcribe writes it down live as you talk.
 - **Draws the day as one picture.** The smog is a curve across 24 hours, with a dashed line at the limit of the most sensitive person going out. Arrows show where each plan moved.
-- **Shows the smog avoided.** For example "200 → 94 µg/m³·h": the PM2.5 level times the hours outdoors, before and after the moves, with each person's percentage.
+- **Shows the smog avoided.** For example "200 → 94 µg/m³·h": the PM2.5 level times the hours outdoors, before and after the moves, under the chart, with each person's percentage in the headline.
 - **Checks the forecast against real monitors.** The 45 km model is compared with the latest PM2.5 from a government station within 25 km (through OpenAQ). If the station reads higher, the next few hours are raised towards it. A lower reading never lowers the forecast, so one sensor can't make bad air look safe. The results page names the station.
 - **Works around real life.** School and office hours in a note are kept free. If no hour is safe, it suggests doing the activity indoors. A commute moves to the cleanest time it can (up to an hour either way), with an N95. Anyone going out when PM2.5 is above 90 is told to wear an N95, even if that's within their own limit.
 - **Speaks to the people at risk.** Amazon Polly reads each person's plan aloud in **Hindi** or English, with captions. One language switch sets every Play button.
-- **Shares on WhatsApp.** A link that works for 7 days lets Papa open the plan on his own phone. A shared plan opens in **Hindi** (with a switch to English), and the voice comes first, with a **Play** button for each person.
+- **Shares on WhatsApp.** A link that works for 7 days lets Papa open the plan on his own phone. A shared plan opens in **Hindi** (with a switch to English), with one big **Play** button at the top and another on each person's plan.
 - **Answers follow-ups, in English or Hindi.** "Can Papa still go at 8?" or *"क्या आरव शाम 6 बजे खेल सकता है?"* is answered from the same forecast, with real numbers, in the language it was asked. It also answers "in the evening" or "tonight" from the rules, understands "now" and "noon", knows when a time has already passed or clashes with school, never contradicts the plan on a bad day, and sends questions about symptoms or medicines to a doctor.
 - **Easy to learn.** The **Help** button walks through each part of the page, on phones and computers.
 
@@ -88,7 +88,7 @@ Air quality is health information, so the AI never makes up a number or a time:
 
 - **Fixed rules first.** Every candidate time is scored by plain Python (`backend/src/rules.py`, `planner.py`) before the model sees it.
 - **The model only chooses.** It can pick the usual time or one of up to three scored times. Anything else is rejected.
-- **Every card says who chose.** Each plan is tagged "Chosen by Nova Lite" or "Chosen by rules". When the code rejects something the model wrote, it logs why (for example "says cleaner, but the new time isn't") as one JSON line in CloudWatch.
+- **Every card says who chose.** Plans the AI chose are tagged "Chosen by Nova Lite", and **Why?** on every card says whether the AI or the rules chose, with the limit used. When the code rejects something the model wrote, it logs why (for example "says cleaner, but the new time isn't") as one JSON line in CloudWatch.
 - **Every number is checked.** Each PM2.5 value, percentage and clock time in a reason must come from the data, and a reason can't call a time cleaner unless its number is lower. Otherwise a rule-written reason replaces it.
 - **No unsafe advice.** The agent can't send anyone out at a time the rules call unsafe for the most sensitive person.
 - **Busy times are enforced twice.** Both the agent and the fixed rules read notes like "school 8 to 2". The code makes sure no activity starts during school or within 30 minutes of it ending.
@@ -96,10 +96,11 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **No stand-in numbers.** If the live forecast can't be fetched, the app shows an error instead of a plan. It never plans one city with another city's saved forecast.
 - **The voice can't drift.** The spoken script comes from fixed templates, not the model.
 - **Follow-up answers are checked too.** Questions about a time, a plan, a mask or the cleanest hour are answered straight from the forecast, never by the model. So are "Will Aarav be okay in the evening?" and "Can Papa go out today?". The AI only answers general questions. Its answer is thrown away if it says whether going out is safe (only the rules may say that), mentions a time the plan doesn't suggest, or uses a number that isn't in the forecast.
+- **The right person's limit.** A question about someone who isn't in the plan ("Can my grandma go at 3?") gets no verdict: the app says who the plan has and asks for a name, instead of using another person's limit.
 - **No medical advice.** Questions about medicines, inhalers or symptoms ("Papa is coughing, can he walk at 3?"), in English or Hindi, get "ask a doctor" instead of an answer.
 - **The API refuses bad requests,** such as a time window that ends before it starts, a plan with nobody going, an impossible location, or fields of the wrong type. Malformed requests get a 400, never a crash, and voice text has the same length limits as the form.
 
-Each of these has a test. There are 139 backend tests in `backend/tests` and 22 frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 155 backend tests in `backend/tests` and 24 frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 
@@ -191,6 +192,6 @@ docs/       Screenshots and notes for the team
 
 - Air-quality data: [Open-Meteo.com](https://open-meteo.com/), from the [Copernicus Atmosphere Monitoring Service (CAMS)](https://atmosphere.copernicus.eu/).
 - Station readings: [OpenAQ](https://openaq.org/), from CPCB and other government monitors.
-- Typeface: Anek Latin by Ek Type, SIL Open Font License.
+- Typefaces: Anek Latin and Anek Devanagari by Ek Type, SIL Open Font License.
 - Demo video narration: Amazon Polly (Kajal), made with `backend/make_voiceover.py`.
 - AI coding tools: Claude by Anthropic helped write the code, tests and documentation.
