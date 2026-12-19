@@ -41,7 +41,8 @@ def test_chat_respects_school():
 
 def test_chat_does_not_answer_a_different_question():
     assert ask("Should Papa take his inhaler?") == MEDICAL_ANSWER
-    assert ask("Is it safe to skip the mask for Papa?") is None  # goes to the agent
+    mask = ask("Is it safe to skip the mask for Papa?")
+    assert "At 3 PM" in mask and "9 AM" not in mask and "limit of 60" in mask
     assert "Papa" in ask("Why was Papa's walk moved?")
 
 
@@ -92,3 +93,10 @@ def test_hindi_answers_only_use_planned_times():
     asked = "पापा 8 बजे जा सकते हैं?"
     assert hindi_times_are_real("8 बजे नहीं, 3 बजे जाएं।", asked, {900})
     assert not hindi_times_are_real("8 बजे नहीं, 12 बजे जाएं।", asked, {900})
+
+
+def test_agent_cannot_give_one_person_another_persons_time(monkeypatch):
+    import handler
+    monkeypatch.setattr(handler, "answer_question", lambda *a, **k: "Papa can walk at 9 AM.")
+    body = {"request": {**REQ, "replay": True}, "plans": FINAL, "question": "Will Papa enjoy it?"}
+    assert "9 AM" not in json.loads(handler.handle_ask(body)["body"])["answer"]

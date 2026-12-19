@@ -144,7 +144,10 @@ def _station_adjust(lat: float, lon: float, date: str, hourly: dict):
         return hourly, None
     try:
         at = datetime.fromisoformat(reading["measured_at"]).astimezone(IST)
-        model_now = hourly_for_date(fetch_raw(lat, lon), at.strftime("%Y-%m-%d")).get(at.hour)
+        model = hourly_for_date(fetch_raw(lat, lon), at.strftime("%Y-%m-%d"))
+        model_now = model.get(at.hour)
+        if model_now is not None:  # 10:45 is most of the way to the 11:00 value
+            model_now += (model.get(at.hour + 1, model_now) - model_now) * at.minute / 60
         return stations.adjust(hourly, date, model_now, reading)
     except Exception as e:
         print(f"station adjust failed: {e}")
@@ -244,7 +247,7 @@ def handle_ask(body) -> dict:
     if err or not question:
         return _response(400, {"error": err or "Ask a question."})
     _, hourly, used_date, _, planned = _prepare(req)
-    from answers import hindi_times_are_real, numbers_are_real, rules_answer
+    from answers import hindi_times_are_real, numbers_are_real, plan_in_question, rules_answer
     plans = body.get("plans") or []
     # Questions about a time or the cleanest hour get an answer computed from the forecast,
     # so it always matches the plan. Anything else goes to the agent.
@@ -254,8 +257,10 @@ def handle_ask(body) -> dict:
             answer = answer_question(question[:500], planned, hourly, plans)
             # The agent may only mention times the plan actually suggests; anything else could be unsafe.
             from agent import _times_in
+            about = plan_in_question(question, planned)  # a question about Papa can't be given Meera's time
             allowed = {int(p["suggested_start"][:2]) * 60 + int(p["suggested_start"][3:]) for p in plans
-                       if isinstance(p, dict) and isinstance(p.get("suggested_start"), str)}
+                       if isinstance(p, dict) and isinstance(p.get("suggested_start"), str)
+                       and (about is None or p.get("id") == about["id"])}
             if not _times_in(answer) <= allowed or not numbers_are_real(answer, planned, hourly) \
                     or not hindi_times_are_real(answer, question, allowed):
                 print(f"ask answer rejected: {answer}")

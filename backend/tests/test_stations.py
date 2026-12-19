@@ -83,3 +83,38 @@ def test_plan_reports_the_station(monkeypatch):
     assert body["station"]["name"] == "ITO" and body["station"]["ratio"] == 1.4
     req["replay"] = True
     assert "station" not in json.loads(handler.handle_plan(req)["body"])
+
+
+def test_a_low_station_never_lowers_the_forecast():
+    reading = {"pm2_5": 49, "measured_at": datetime(2026, 12, 19, 9, 0, tzinfo=IST).isoformat()}
+    out, info = stations.adjust({9: 100.0, 10: 90.0}, "2026-12-19", 100.0, reading)
+    assert out == {9: 100.0, 10: 90.0} and info["ratio"] == 1.0
+
+
+def test_quiet_stations_are_skipped_and_one_failure_is_survived(monkeypatch):
+    def station(i, lat, last_h):
+        at = (NOW - timedelta(hours=last_h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return {"id": i, "name": f"S{i}", "coordinates": {"latitude": lat, "longitude": 77.21}, "datetimeLast": {"utc": at},
+                "sensors": [{"id": i * 10, "parameter": {"id": 2}}], "provider": {"name": "CPCB"}}
+    asked = []
+
+    def _get(path, params, key):
+        if path == "/locations":
+            return {"results": [station(i, 28.61 + i / 1000, 500) for i in range(1, 8)] + [station(20, 28.63, 0.5), station(21, 28.64, 0.5)]}
+        asked.append(path)
+        if path == "/locations/20/latest":
+            raise OSError("slow")
+        return {"results": [{"sensorsId": 210, "value": 120, "datetime": {"utc": NOW.strftime("%Y-%m-%dT%H:%M:%SZ")}}]}
+    monkeypatch.setattr(stations, "_get", _get)
+    stations._CACHE.clear()
+    assert stations.nearest_reading(28.61, 77.21, key="k", now=NOW)["name"] == "S21"
+    assert sorted(asked) == ["/locations/20/latest", "/locations/21/latest"]
+
+
+def test_model_is_compared_at_the_minute_of_the_reading(monkeypatch):
+    import forecast
+    import handler
+    monkeypatch.setattr(forecast, "fetch_raw", lambda lat, lon, days=3: {"hourly": {"time": ["2026-12-19T10:00", "2026-12-19T11:00"], "pm2_5": [160.0, 120.0]}})
+    monkeypatch.setattr(stations, "nearest_reading", lambda lat, lon: {"name": "S", "pm2_5": 200, "measured_at": datetime(2026, 12, 19, 10, 45, tzinfo=IST).isoformat()})
+    _, info = handler._station_adjust(25.59, 85.14, "2026-12-19", {10: 160.0, 11: 120.0})
+    assert info["model_pm2_5"] == 130

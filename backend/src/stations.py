@@ -4,6 +4,7 @@ The CAMS model is about 45 km wide, so it can be well off for one neighbourhood.
 monitor nearby measures what people breathe right now. We compare its latest PM2.5 with what the
 model said for that same hour, and scale the forecast by that ratio. The correction fades out
 over about 6 hours, because a bias seen this morning says little about tomorrow afternoon.
+A station can only raise the forecast, never lower it: one low sensor must not make bad air look safe.
 If there is no key, no station nearby, or no recent reading, the forecast is left as it is.
 
 Data: OpenAQ (openaq.org), from CPCB and other government monitors. Free API, key in OPENAQ_API_KEY.
@@ -14,6 +15,7 @@ import os
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 API = "https://api.openaq.org/v3"
@@ -21,7 +23,8 @@ PM25 = 2                      # OpenAQ parameter id for PM2.5
 RADIUS_M = 25000              # the API's maximum
 MAX_AGE_H = 3                 # older readings are ignored
 FADE_H = 6.0                  # the correction halves... and keeps shrinking with this time constant
-RATIO_MIN, RATIO_MAX = 0.6, 1.8
+RATIO_MIN, RATIO_MAX = 1.0, 1.8
+MAX_TRIES = 5                 # nearest stations asked for a reading, all at once
 IST = timezone(timedelta(hours=5, minutes=30))
 _CACHE: dict = {}             # (lat, lon) rounded -> (expires, station or None)
 CACHE_S = 15 * 60
@@ -55,18 +58,28 @@ def nearest_reading(lat: float, lon: float, key: str | None = None, now: datetim
     found = None
     try:
         locs = _get("/locations", {"coordinates": f"{lat:.4f},{lon:.4f}", "radius": RADIUS_M,
-                                   "parameters_id": PM25, "monitor": "true", "limit": 20}, key).get("results", [])
+                                   "parameters_id": PM25, "monitor": "true", "limit": 100}, key).get("results", [])
         candidates = []
         for loc in locs:
             c = loc.get("coordinates") or {}
             sensor = next((s for s in loc.get("sensors", []) if (s.get("parameter") or {}).get("id") == PM25), None)
+            last = ((loc.get("datetimeLast") or {}).get("utc") or "").replace("Z", "+00:00")
+            if last and now - datetime.fromisoformat(last) > timedelta(hours=MAX_AGE_H):
+                continue  # this station has gone quiet; don't waste a request on it
             if sensor and c.get("latitude") is not None:
                 candidates.append((_km(lat, lon, c["latitude"], c["longitude"]), loc, sensor))
-        started = time.time()
-        for dist, loc, sensor in sorted(candidates, key=lambda x: x[0])[:3]:
-            if time.time() - started > 5:  # keep planning fast even when OpenAQ is slow
-                break
-            latest = _get(f"/locations/{loc['id']}/latest", {}, key).get("results", [])
+        nearest = sorted(candidates, key=lambda x: x[0])[:MAX_TRIES]
+
+        def latest_for(candidate):
+            try:
+                return _get(f"/locations/{candidate[1]['id']}/latest", {}, key).get("results", [])
+            except Exception as e:  # one slow station must not hide the others
+                print(f"openaq station failed: {str(e)[:80]}")
+                return []
+
+        with ThreadPoolExecutor(max_workers=MAX_TRIES) as pool:
+            readings = list(pool.map(latest_for, nearest))
+        for (dist, loc, sensor), latest in zip(nearest, readings):
             row = next((r for r in latest if r.get("sensorsId") == sensor["id"]), None)
             if not row or row.get("value") is None:
                 continue

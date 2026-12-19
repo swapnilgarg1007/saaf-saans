@@ -265,7 +265,7 @@ details b { min-width: 11.500rem; font-weight: 600; }
 .composer-go { margin-left: auto; border-radius: 22px; padding-inline: 1.5rem; white-space: nowrap; }
 .composer-live { font-size: 0.97rem; font-weight: 600; color: var(--slate); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .describe-head { display: flex; justify-content: space-between; align-items: center; gap: 0 1rem; }
-.describe .button-link { color: #fff; white-space: nowrap; min-height: 36px; }
+.describe .button-link { color: #fff; white-space: nowrap; }
 .describe-hint { font-size: 0.97rem; margin: -0.35rem 0 0.2rem; }
 .opening-screen .describe .error, .opening-screen .filled-row, .opening-screen .describe [role="status"] > .note {
   background: var(--clear); border-radius: 10px; padding: 0.6rem 1rem; margin-top: 0.2rem; color: var(--ink); max-width: none;
@@ -466,3 +466,11 @@ a.button-main:hover { background: var(--ink); }
 .avoided > div { flex: 1 1 18rem; }
 .avoided-head { font-weight: 700; color: var(--night); margin: 0 0 0.15rem; }
 .avoided .note { margin: 0; }
+
+.opening-notice { color: var(--ink); border-radius: 4px 10px 10px 4px; }
+
+/* Phones: time boxes need room for AM or PM */
+@media (max-width: 560px) {
+  .plan-form .field:has(input[type="time"]) { grid-column: span 3; }
+  .plan-form .field:has(input[type="time"][id^="usual-"]) { grid-column: 1 / -1; }
+}

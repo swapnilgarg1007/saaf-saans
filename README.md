@@ -23,7 +23,7 @@ The air changes a lot within one day. On 19 December 2026 the forecast for Delhi
 - **Plans the family's day.** Add each outdoor plan and who's going. Saaf Saans moves each plan to the cleanest time that still fits, and explains why in one line, for example *"Move Papa's walk from 7 AM to 3 PM, when PM2.5 falls from about 91 to 41."*
 - **Reads plain words, typed or spoken.** *"Papa has asthma and walks at 7. Aarav has cricket 6:30 till 8, then school from 8 to 2."* fills in the whole form for the family to check. Tap **Speak** to say it in English or Hindi: Amazon Transcribe writes it down live as you talk.
 - **Shows the smog avoided.** For example "200 → 94 µg/m³·h": the PM2.5 level times the hours outdoors, before and after the moves, with each person's percentage.
-- **Checks the forecast against real monitors.** The 45 km model is compared with the nearest CPCB station's latest PM2.5 (through OpenAQ), and the next few hours are nudged to match, with the station named on the results page.
+- **Checks the forecast against real monitors.** The 45 km model is compared with the nearest CPCB station's latest PM2.5 (through OpenAQ), and if the station reads higher, the next few hours are raised to match. A lower reading never lowers the forecast, so one sensor can't make bad air look safe. The results page names the station.
 - **Works around real life.** School and office hours in a note are kept free. If no hour is safe, it suggests doing the activity indoors, or wearing an N95 for a commute that can't move.
 - **Speaks to the people at risk.** Amazon Polly reads each person's plan aloud in **Hindi** or English, with captions.
 - **Shares on WhatsApp.** A link that works for 7 days lets Papa open the plan on his own phone and press "Play for Papa".
@@ -86,7 +86,7 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **It still works without the AI.** If Bedrock is slow or unavailable, the app returns a rules-only plan instead of an error.
 - **The voice can't drift.** The spoken script comes from fixed templates, not the model.
 
-Each of these has a test. There are 85 backend tests in `backend/tests` and frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 89 backend tests in `backend/tests` and frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 

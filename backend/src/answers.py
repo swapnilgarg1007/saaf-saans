@@ -26,6 +26,7 @@ _LATE = re.compile(r"\b(evening|tonight|night|afternoon)\b|शाम|रात|�
 _EARLY = re.compile(r"\b(morning|subah)\b|सुबह", re.I)
 _MEDICAL = re.compile(r"\b(inhaler|medicines?|medication|tablets?|dose|doctor|symptoms?|breathless|chest pain|trouble breathing)\b", re.I)
 _ABOUT_PLAN = re.compile(r"\b(why|reason|mov(?:e|ed|ing)|chang(?:e|ed)|when|what about|what time|how about|kept|indoors?)\b", re.I)
+_MASK = re.compile(r"\b(masks?|n95)\b", re.I)
 MEDICAL_ANSWER = ("That's a question for a doctor. Saaf Saans only plans outdoor time around air quality. "
                   "If someone is struggling to breathe, get medical help now.")
 
@@ -91,6 +92,10 @@ def hindi_times_are_real(answer: str, question: str, allowed: set[int]) -> bool:
     return all(int(h) % 12 in hours for h in re.findall(r"(\d{1,2})(?::\d{2})?\s*बजे", answer))
 
 
+def plan_in_question(question: str, planned: dict) -> dict | None:
+    return _find_plan(question, [p for p in planned["plans"] if "error" not in p])
+
+
 def _who(p: dict) -> str:
     names = [m["name"] for m in p["people"]]
     if [n.lower() for n in names] == ["me"]:
@@ -131,6 +136,17 @@ def rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[d
         tail = "" if abs(pm - best_pm) < 3 else f" {clock(best_start)} is still cleaner, at about {whole(best_pm)}."
         return (f"Yes. At {at} PM2.5 is forecast at about {whole(pm)} µg/m³ ({cat}), within {_who(plan)} limit of {limit}."
                 + tail)
+
+    chosen = final.get(plan["id"], {}) if plan else {}
+    if plan and when is None and _MASK.search(question) and chosen.get("suggested_start") and chosen.get("avg_pm2_5"):
+        at, pm, limit = clock(chosen["suggested_start"]), chosen["avg_pm2_5"], plan["limits"]["limit"]
+        air = f"At {at} PM2.5 is forecast at about {whole(pm)} µg/m³ ({category(pm)['category']})"
+        if chosen.get("status") == "indoor_swap":
+            return f"The plan is to do {plan['activity'].lower()} indoors, because no outdoor time in its window is within {_who(plan)} limit of {limit}."
+        if chosen.get("status") == "mask" or pm > limit:
+            return f"Wear an N95. {air}."
+        return (f"{air}, within {_who(plan)} limit of {limit}, so the plan doesn't need a mask. "
+                "An N95 still cuts exposure, and if a doctor has advised one, follow that.")
 
     if plan and when is None and _ABOUT_PLAN.search(question) and not _CLEANEST.search(question) and final.get(plan["id"], {}).get("reason"):
         # "Why was cricket moved?", "What about Papa?": the plan's own checked reason answers it.

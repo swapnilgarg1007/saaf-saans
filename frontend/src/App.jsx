@@ -80,7 +80,12 @@ export default function App() {
     update(fromParsed(parsed));
     setFailure(null);
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    requestAnimationFrame(() => document.getElementById("manual")?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" }));
+    requestAnimationFrame(() => {
+      // On a phone, keep "Plan my day" in view; on a bigger screen, show the filled-in form.
+      const phone = window.matchMedia("(max-width: 860px)").matches;
+      const target = document.querySelector(phone ? ".filled-row" : "#manual");
+      target?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: phone ? "center" : "start" });
+    });
   };
 
   const submit = async (extra = {}) => {
@@ -126,6 +131,11 @@ export default function App() {
           replay={form.replay}
           onPick={(location) => update({ location })}
         >
+          {sharedError && (
+            <p className="notice opening-notice" role="alert">
+              {sharedError} You can plan your own day here.
+            </p>
+          )}
           <DescribeDay onFill={fillFromText} onPlan={() => submit()} disabled={loading} />
         </OpeningScreen>
       )}
@@ -148,11 +158,6 @@ export default function App() {
           />
         ) : (
           <main>
-            {sharedError && (
-              <p className="notice notice-top" role="alert">
-                {sharedError} You can plan your own day below.
-              </p>
-            )}
             <div className="manual" id="manual">
               <h2>Check the details</h2>
               <p className="note">Fill these in yourself, or let the box at the top do it.</p>
