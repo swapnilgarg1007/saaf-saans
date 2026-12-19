@@ -3,6 +3,7 @@ import { IS_MOCK } from "../api.js";
 import { smogAvoided, smogAvoidedLine, summarise } from "../lib/summary.js";
 import { stationNote } from "../lib/station.js";
 import { formatDate } from "../lib/time.js";
+import { summaryHi, t } from "../lib/i18n.js";
 import AskChat from "./AskChat.jsx";
 import LanguagePick from "./LanguagePick.jsx";
 import PlanCard from "./PlanCard.jsx";
@@ -15,11 +16,6 @@ function forecastNotice(request, result) {
   const day = formatDate(result.date);
   if (IS_MOCK) return "Mock data: this is always the saved result for Meera's family in Delhi. Your own entries aren't used.";
   if (request.replay) return `Saved demo day: a real Delhi forecast saved on 18 December 2026, for ${day}.`;
-  if (result.source.includes("saved forecast")) {
-    const place = request.location?.name || "";
-    const elsewhere = place && !/^delhi$/i.test(place.trim()) ? `, not ${place}` : "";
-    return `The live forecast isn't available right now, so these numbers are a saved Delhi forecast for ${day}${elsewhere}. Don't plan a real day with them.`;
-  }
   if (result.date !== request.date) return `There's no forecast for ${formatDate(request.date)} yet. This is ${day}.`;
   return "";
 }
@@ -31,7 +27,12 @@ export default function Results({ request, result, onEdit, shared = false, expir
     window.scrollTo({ top: 0 });
   }, []);
 
-  const [lang, setLang] = useState("hi");
+  // The shared page usually goes to Papa or Dadi, so it opens in Hindi. One switch sets the page and the voice.
+  const [ui, setUi] = useState(shared ? "hi" : "en");
+  const [voiceLang, setVoiceLang] = useState("hi");
+  const lang = shared ? ui : voiceLang;
+  const setLang = shared ? setUi : setVoiceLang;
+  const tx = t(ui);
   const notice = forecastNotice(request, result);
   const scored = result.plans.filter((p) => !p.error);
   // On a shared plan, each person can play their own part straight from the top of the page.
@@ -40,27 +41,59 @@ export default function Results({ request, result, onEdit, shared = false, expir
   const byAgent = result.plans.some((p) => p.reason_source === "agent");
   const avoided = smogAvoided(result.plans);
 
+  const cards = (
+    <section aria-label="Your plans" className="plans-section">
+      <ul className="cards">
+        {result.plans.map((p) => (
+          <PlanCard key={p.id} plan={p} activity={names[p.id] || "Plan"} plans={scored} lang={lang} date={result.date} ui={ui} />
+        ))}
+      </ul>
+      <p className="note">
+        {byAgent
+          ? "Fixed rules scored the air. On cards marked \"Chosen by Nova Lite\", Amazon Nova Lite chose between the safe times and wrote the reason; the rest were chosen and written by the rules."
+          : "Fixed rules scored the air, chose these times and wrote the reasons."}
+      </p>
+    </section>
+  );
+
   return (
-    <main className="results">
+    <main className="results" lang={ui === "hi" ? "hi" : undefined}>
       <div className="results-head">
         <div>
           <h2 ref={heading} tabIndex={-1}>
-            {summarise(result.plans)}
+            {ui === "hi" ? summaryHi(result.plans) : summarise(result.plans)}
           </h2>
           <p>
-            {result.location.name}, {formatDate(result.date)}
+            {result.location.name}, {tx.date(result.date)}
           </p>
         </div>
-        <button type="button" className="button-quiet" onClick={onEdit}>
-          {shared ? "Plan your own day" : "Edit plans"}
-        </button>
+        <div className="results-actions">
+          {shared && <LanguagePick name="ui-lang" lang={ui} onChange={setUi} label={tx.uiLang} />}
+          <button type="button" className="button-quiet" onClick={onEdit}>
+            {shared ? tx.ownDay : tx.edit}
+          </button>
+        </div>
       </div>
       {shared && (
         <p className="notice" role="status">
-          Someone in your family shared this plan with you.
-          {expiresAt ? ` It's kept until ${new Date(expiresAt * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}.` : ""}
+          {tx.sharedWith}
+          {expiresAt ? tx.keptUntil(new Date(expiresAt * 1000).toLocaleDateString(ui === "hi" ? "hi-IN" : "en-IN", { day: "numeric", month: "long" })) : ""}
         </p>
       )}
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
+      {result.station && (
+        <p className="notice notice-station" role="status">
+          {stationNote(result.station)}
+        </p>
+      )}
+      <div className="results-body">
+        {cards}
+        <AskChat request={request} plans={result.plans} />
+      </div>
       <div className={`glance ${shared ? "is-shared" : ""}`}>
         {avoided && (
           <section className="avoided" aria-label="Smog avoided">
@@ -81,45 +114,20 @@ export default function Results({ request, result, onEdit, shared = false, expir
         {scored.length > 0 && (
           <div className="listen">
             <div className="listen-text">
-              <h3>Hear the plan</h3>
-              <p>For family members who'd rather listen than read. Spoken by Amazon Polly.</p>
+              <h3>{tx.hear}</h3>
+              <p>{tx.hearNote}</p>
             </div>
-            <LanguagePick name="voice-lang" lang={lang} onChange={setLang} />
+            {!shared && <LanguagePick name="voice-lang" lang={lang} onChange={setLang} />}
             {shared &&
               people.map((name) => (
-                <VoiceButton key={name} plans={scored} person={name} lang={lang} date={result.date} label={`Play for ${name === "Me" ? "me" : name}`} className="voice-family" />
+                <VoiceButton key={name} plans={scored} person={name} lang={lang} date={result.date} label={tx.playFor(name)} className="voice-family" />
               ))}
-            <VoiceButton plans={scored} lang={lang} date={result.date} label="Play for the whole family" className="voice-family" />
+            <VoiceButton plans={scored} lang={lang} date={result.date} label={tx.playAll} className="voice-family" />
           </div>
         )}
         {!shared && result.share_id && <ShareBar result={result} />}
       </div>
-      {notice && (
-        <p className="notice" role="status">
-          {notice}
-        </p>
-      )}
-      {result.station && (
-        <p className="notice notice-station" role="status">
-          {stationNote(result.station)}
-        </p>
-      )}
       <Timeline timeline={result.timeline} plans={result.plans} request={request} />
-      <div className="results-body">
-        <section aria-label="Your plans">
-          <ul className="cards">
-            {result.plans.map((p) => (
-              <PlanCard key={p.id} plan={p} activity={names[p.id] || "Plan"} plans={scored} lang={lang} onLang={setLang} date={result.date} />
-            ))}
-          </ul>
-          <p className="note">
-            {byAgent
-              ? "Fixed rules scored the air. Amazon Nova Lite chose between the safe times and wrote the reasons."
-              : "Fixed rules scored the air, chose these times and wrote the reasons."}
-          </p>
-        </section>
-        <AskChat request={request} plans={result.plans} />
-      </div>
     </main>
   );
 }

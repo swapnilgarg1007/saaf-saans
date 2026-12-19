@@ -32,7 +32,8 @@ def test_hindi_questions_get_hindi_answers_from_the_forecast():
     a = rules_answer("क्या पापा 8 बजे जा सकते हैं?", planned, hourly, final)
     assert a.startswith("बेहतर है नहीं।") and "सुबह 8 बजे" in a and "Papa की सीमा 60" in a and "दोपहर 3 बजे" in a
     a = rules_answer("क्या आरव शाम 6 बजे खेल सकता है?", planned, hourly, final)
-    assert a.startswith("हाँ।") and "शाम 6 बजे" in a and "Aarav की सीमा 90" in a
+    # 76 is "Moderate": above the children's limit of 60.
+    assert a.startswith("बेहतर है नहीं।") and "शाम 6 बजे" in a and "Aarav की सीमा 60" in a
     assert "दोपहर 3 बजे" in rules_answer("सबसे साफ़ हवा कब है?", planned, hourly, final)
     assert "मास्क ज़रूरी नहीं" in rules_answer("क्या पापा को मास्क पहनना चाहिए?", planned, hourly, final)
     assert rules_answer("पापा को इनहेलर कब लेना चाहिए?", planned, hourly, final).startswith("यह डॉक्टर")

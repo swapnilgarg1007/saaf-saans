@@ -32,6 +32,7 @@ async function post(path, body) {
     throw new ApiError("Can't reach the planner. Check your internet connection and try again.");
   }
   if (response.status === 400 && data?.error) throw new ApiError(data.error);
+  if (response.status === 503 && data?.code === "forecast_unavailable") throw new ApiError(data.error);
   if (response.status === 429) throw new ApiError("Too many requests right now. Wait a minute and try again.");
   if (!response.ok || !data) throw new ApiError("The planner had a problem and didn't finish.", { retryWithoutAgent: true });
   return data;

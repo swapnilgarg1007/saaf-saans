@@ -26,10 +26,10 @@ The air changes a lot within one day. In the forecast issued on 18 December 2026
 - **Draws the day as one picture.** The smog is a curve across 24 hours, with a dashed line at the limit of the most sensitive person going out. Arrows show where each plan moved.
 - **Shows the smog avoided.** For example "200 → 94 µg/m³·h": the PM2.5 level times the hours outdoors, before and after the moves, with each person's percentage.
 - **Checks the forecast against real monitors.** The 45 km model is compared with the latest PM2.5 from a government station within 25 km (through OpenAQ). If the station reads higher, the next few hours are raised towards it. A lower reading never lowers the forecast, so one sensor can't make bad air look safe. The results page names the station.
-- **Works around real life.** School and office hours in a note are kept free. If no hour is safe, it suggests doing the activity indoors, or wearing an N95 for a commute that can't move.
-- **Speaks to the people at risk.** Amazon Polly reads each person's plan aloud in **Hindi** or English, with captions. The language switch sits next to every Play button.
-- **Shares on WhatsApp.** A link that works for 7 days lets Papa open the plan on his own phone. On a shared plan the voice comes first, with a **Play** button for each person.
-- **Answers follow-ups, in English or Hindi.** "Can Papa still go at 8?" or *"क्या आरव शाम 6 बजे खेल सकता है?"* is answered from the same forecast, with real numbers, in the language it was asked. It knows when a time has already passed today and when a time clashes with school, and it sends medical questions to a doctor.
+- **Works around real life.** School and office hours in a note are kept free. If no hour is safe, it suggests doing the activity indoors. A commute moves to the cleanest time it can (up to an hour either way), with an N95. Anyone going out when PM2.5 is above 90 is told to wear an N95, even if that's within their own limit.
+- **Speaks to the people at risk.** Amazon Polly reads each person's plan aloud in **Hindi** or English, with captions. One language switch sets every Play button.
+- **Shares on WhatsApp.** A link that works for 7 days lets Papa open the plan on his own phone. A shared plan opens in **Hindi** (with a switch to English), and the voice comes first, with a **Play** button for each person.
+- **Answers follow-ups, in English or Hindi.** "Can Papa still go at 8?" or *"क्या आरव शाम 6 बजे खेल सकता है?"* is answered from the same forecast, with real numbers, in the language it was asked. It also answers "in the evening" or "tonight" from the rules, knows when a time has already passed or clashes with school, never contradicts the plan on a bad day, and sends questions about symptoms or medicines to a doctor.
 - **Easy to learn.** The **Help** button walks through each part of the page, on phones and computers.
 
 | Describe your day | Check the details |
@@ -62,7 +62,7 @@ flowchart LR
 ```
 
 1. **Read the forecast.** Hourly PM2.5 for the city from the Copernicus (CAMS) model, through Open-Meteo. If a station within 25 km has a reading from the last 3 hours that is higher than the model, the forecast is raised, by at most 1.8 times. The correction fades over about 6 hours, because this morning's reading says little about tomorrow afternoon.
-2. **Score every start time with fixed rules.** India's CPCB air-quality bands decide good, ok or unsafe, using the limit of the most sensitive person going: 30 / 90 µg/m³ for children and elders, 30 / 60 for asthma or heart conditions, 60 / 120 for healthy adults. Busy times written in a note are kept free.
+2. **Score every start time with fixed rules.** Each time gets its CPCB air-quality band, and a verdict of good, ok or unsafe using the limit of the most sensitive person going: 30 / 60 µg/m³ for children, elders and asthma or heart conditions, and 60 / 120 for healthy adults. **The bands are CPCB's; the personal limits are our own choice.** We set children and elders to 60 because CPCB's [AQI table](https://ies.gov.in/arthapedia/concept/national-air-quality-index) says the "Moderately Polluted" band (61–90) can cause breathing discomfort for children and older adults, as well as people with lung or heart disease. Busy times written in a note are kept free.
 3. **Choose and explain.** A [Strands Agents](https://strandsagents.com) agent running Amazon Nova Lite picks one of the safe times for each plan, respects notes, and writes the reason.
 4. **Check.** Code verifies the agent's output before anyone sees it (see below).
 5. **Speak and share.** Polly turns a fixed-template script into speech. DynamoDB keeps a shared plan for 7 days.
@@ -76,7 +76,7 @@ flowchart LR
 | **Amazon Polly** | Hindi and English voice briefings (Kajal neural voice, Aditi as fallback) |
 | **Amazon Transcribe** (streaming) | Voice input in Indian English or Hindi: the browser streams the microphone over a short-lived WebSocket URL signed by the Lambda, and words appear as you speak |
 | **AWS Lambda** | Runs the whole backend: forecast, rules, agent, voice, sharing |
-| **Amazon API Gateway** (HTTP API) | Public API with CORS and rate limits that protect the Bedrock budget |
+| **Amazon API Gateway** (HTTP API) | Public API with CORS and rate limits that slow down Bedrock spending |
 | **Amazon DynamoDB** | Stores shared plans, deleted automatically after 7 days (TTL) |
 | **Amazon EventBridge** | Warms the Lambda every 5 minutes, so the first request is fast |
 | **AWS Amplify Hosting** | Builds and hosts the React app from GitHub on every push |
@@ -88,22 +88,24 @@ Air quality is health information, so the AI never makes up a number or a time:
 
 - **Fixed rules first.** Every candidate time is scored by plain Python (`backend/src/rules.py`, `planner.py`) before the model sees it.
 - **The model only chooses.** It can pick the usual time or one of up to three scored times. Anything else is rejected.
-- **Every number is checked.** Each PM2.5 value, percentage and clock time in a reason must come from the data. Otherwise a rule-written reason replaces it.
+- **Every card says who chose.** Each plan is tagged "Chosen by Nova Lite" or "Chosen by rules". When the code rejects something the model wrote, it logs why (for example "says cleaner, but the new time isn't") as one JSON line in CloudWatch.
+- **Every number is checked.** Each PM2.5 value, percentage and clock time in a reason must come from the data, and a reason can't call a time cleaner unless its number is lower. Otherwise a rule-written reason replaces it.
 - **No unsafe advice.** The agent can't send anyone out at a time the rules call unsafe for the most sensitive person.
 - **Busy times are enforced twice.** Both the agent and the fixed rules read notes like "school 8 to 2". The code makes sure no activity starts during school or within 30 minutes of it ending.
 - **It still works without the AI.** If Bedrock is slow or unavailable, the app returns a rules-only plan instead of an error.
+- **No stand-in numbers.** If the live forecast can't be fetched, the app shows an error instead of a plan. It never plans one city with another city's saved forecast.
 - **The voice can't drift.** The spoken script comes from fixed templates, not the model.
-- **Follow-up answers are checked too.** Questions about a time, a plan, a mask or the cleanest hour are answered straight from the forecast, never by the model. The AI only answers general questions, and an answer that mentions a time the plan doesn't suggest, or a number that isn't in the forecast, is thrown away.
-- **No medical advice.** Questions about medicines, inhalers or symptoms, in English or Hindi, get "ask a doctor" instead of an answer.
-- **The API refuses bad requests,** such as a time window that ends before it starts, a plan with nobody going, or an impossible location.
+- **Follow-up answers are checked too.** Questions about a time, a plan, a mask or the cleanest hour are answered straight from the forecast, never by the model. So are "Will Aarav be okay in the evening?" and "Can Papa go out today?". The AI only answers general questions. Its answer is thrown away if it says whether going out is safe (only the rules may say that), mentions a time the plan doesn't suggest, or uses a number that isn't in the forecast.
+- **No medical advice.** Questions about medicines, inhalers or symptoms ("Papa is coughing, can he walk at 3?"), in English or Hindi, get "ask a doctor" instead of an answer.
+- **The API refuses bad requests,** such as a time window that ends before it starts, a plan with nobody going, an impossible location, or fields of the wrong type. Malformed requests get a 400, never a crash, and voice text has the same length limits as the form.
 
-Each of these has a test. There are 94 backend tests in `backend/tests` and 19 frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 111 backend tests in `backend/tests` and 21 frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 
 - No accounts and no login. Names can be nicknames.
 - Plans, names and health tags are stored only so a share link works, and **DynamoDB deletes them after 7 days**.
-- The API is rate-limited (5 requests per second, bursts of 10), so nobody can run up the Bedrock bill.
+- The API is rate-limited (5 requests per second, bursts of 10). That slows Bedrock spending down but doesn't cap it.
 - At demo scale it costs a few cents a day.
 
 ## How accurate is it?

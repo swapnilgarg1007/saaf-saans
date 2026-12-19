@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getShared, planDay, warmUp } from "./api.js";
+import { getShared, IS_MOCK, planDay, warmUp } from "./api.js";
 import DescribeDay from "./components/DescribeDay.jsx";
 import HowItWorks from "./components/HowItWorks.jsx";
 import OpeningScreen from "./components/OpeningScreen.jsx";
@@ -17,6 +17,31 @@ import sample from "./mock/sample-request.json";
 // For recording the demo: open the site with ?demo to use one saved Delhi day, so every take has the same numbers.
 const DEMO = new URLSearchParams(window.location.search).has("demo");
 
+/** The current address with ?plan=<id> set or removed, keeping ?demo. */
+function addressWithPlan(id) {
+  const params = new URLSearchParams(window.location.search);
+  if (id) params.set("plan", id);
+  else params.delete("plan");
+  const query = params.toString().replace(/=(?=&|$)/g, "");
+  return `${window.location.pathname}${query ? `?${query}` : ""}`;
+}
+
+// Plans made in this tab, so a refresh can bring back the form too. Session storage only.
+function saveOwn(id, form, describe) {
+  try {
+    sessionStorage.setItem(`saaf-saans-own-${id}`, JSON.stringify({ form, describe }));
+  } catch {
+    /* storage can be off; the plan still opens from the link */
+  }
+}
+function readOwn(id) {
+  try {
+    return JSON.parse(sessionStorage.getItem(`saaf-saans-own-${id}`) || "null");
+  } catch {
+    return null;
+  }
+}
+
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function emptyForm() {
@@ -33,19 +58,33 @@ export default function App() {
   const [planned, setPlanned] = useState(null); // { request, result, shared?, expiresAt? }
   const [opening, setOpening] = useState(() => new URLSearchParams(window.location.search).get("plan"));
   const [sharedError, setSharedError] = useState("");
+  const [describe, setDescribe] = useState("");
   const formRef = useRef(null);
+  const lastPlan = useRef(null); // the plan on screen, so Forward after Back can show it again
 
   useEffect(() => {
     warmUp();
     if (!opening) return;
     let cancelled = false;
     getShared(opening)
-      .then((d) => !cancelled && setPlanned({ request: d.request, result: d.result, shared: true, expiresAt: d.expires_at }))
+      .then((d) => {
+        if (cancelled) return;
+        // A plan made in this tab (then refreshed) opens as your own, with its form, not as "shared with you".
+        const own = readOwn(opening);
+        if (own) {
+          setForm(own.form);
+          setDescribe(own.describe || "");
+          setFilled((n) => n + 1);
+        }
+        const shown = { request: d.request, result: d.result, shared: !own, expiresAt: d.expires_at };
+        lastPlan.current = shown;
+        setPlanned(shown);
+      })
       .catch((e) => {
         if (cancelled) return;
         setSharedError(e.message);
         // Drop the broken link from the address bar so a reload doesn't show the error again.
-        window.history.replaceState(null, "", window.location.pathname);
+        window.history.replaceState(null, "", addressWithPlan(null));
       })
       .finally(() => !cancelled && setOpening(null));
     return () => {
@@ -55,14 +94,26 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Back from the results goes to the form; Forward shows the plan again.
+  useEffect(() => {
+    const onPop = () => {
+      const id = new URLSearchParams(window.location.search).get("plan");
+      if (!id) setPlanned(null);
+      else if (lastPlan.current?.result.share_id === id) setPlanned(lastPlan.current);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   const leaveShared = () => {
-    window.history.replaceState(null, "", window.location.pathname);
+    window.history.pushState(null, "", addressWithPlan(null));
     setPlanned(null);
     setSharedError("");
   };
 
   /** Back to the filled-in form, not the top of the opening screen. */
   const editPlans = () => {
+    window.history.pushState(null, "", addressWithPlan(null));
     setPlanned(null);
     requestAnimationFrame(() => document.getElementById("manual")?.scrollIntoView({ block: "start" }));
   };
@@ -113,7 +164,15 @@ export default function App() {
     const request = { ...buildRequest(form), ...extra };
     setLoading(true);
     try {
-      setPlanned({ request, result: await planDay(request) });
+      const result = await planDay(request);
+      const shown = { request, result };
+      lastPlan.current = shown;
+      setPlanned(shown);
+      if (result.share_id && !IS_MOCK) {
+        // ?plan=<id> in the address: Back returns to the form and a refresh keeps the plan.
+        saveOwn(result.share_id, form, describe);
+        window.history.pushState(null, "", addressWithPlan(result.share_id));
+      }
     } catch (e) {
       setFailure(e);
       setTimeout(() => formRef.current?.querySelector(".failure")?.scrollIntoView({ block: "center" }), 50);
@@ -139,7 +198,7 @@ export default function App() {
               {sharedError} You can plan your own day here.
             </p>
           )}
-          <DescribeDay onFill={fillFromText} onPlan={() => submit()} disabled={loading} />
+          <DescribeDay onFill={fillFromText} onPlan={() => submit()} disabled={loading} text={describe} onText={setDescribe} />
         </OpeningScreen>
       )}
       <div className="page">

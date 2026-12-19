@@ -12,6 +12,7 @@ import re
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 STATUSES = {"kept", "moved", "indoor_swap", "mask"}
 MAX_PLANS = 10
+MAX_ACTIVITY, MAX_NAME, MAX_PEOPLE = 80, 40, 10  # same limits as /plan
 
 # Neural Kajal speaks Hindi and Indian English. Standard voices are the fallback.
 VOICES = {
@@ -100,9 +101,15 @@ def line_for(plan: dict, lang: str = "hi", day: str = "") -> str:
             line = f"{who}, {when}{act} {t_old} की जगह {t_new} कीजिए।"
             if pct:
                 line += f" तब हवा लगभग {pct} प्रतिशत साफ़ होगी।"
+            if plan.get("mask_advised"):
+                line += " N95 मास्क भी पहनिए।"
             return line
         if status == "kept":
+            if plan.get("mask_advised"):
+                return f"{who}, {act} {t_new} ही रखिए, लेकिन हवा ख़राब है, इसलिए N95 मास्क पहनिए।"
             return f"{who}, {act} {t_new} ही रखिए। इसे बदलने की ज़रूरत नहीं है।"
+        if status == "mask" and new != old:
+            return f"{who}, {act} {t_old} की जगह {t_new} कीजिए, और N95 मास्क ज़रूर पहनिए।"
         if status == "mask":
             return f"{who}, {act} {t_new} ही होगा, लेकिन N95 मास्क ज़रूर पहनिए।"
         return f"{who}, आपके समय में बाहर की हवा सुरक्षित नहीं रहेगी। {act} घर के अंदर कीजिए।"
@@ -112,9 +119,15 @@ def line_for(plan: dict, lang: str = "hi", day: str = "") -> str:
         line = f"{who}, {when}please do your {act.lower()} at {t_new} instead of {t_old}."
         if pct:
             line += f" The air will be about {pct} percent cleaner."
+        if plan.get("mask_advised"):
+            line += " Please wear an N95 mask too."
         return line
     if status == "kept":
+        if plan.get("mask_advised"):
+            return f"{who}, keep your {act.lower()} at {t_new}, but the air is poor, so please wear an N95 mask."
         return f"{who}, keep your {act.lower()} at {t_new}. There's no need to move it."
+    if status == "mask" and new != old:
+        return f"{who}, please do your {act.lower()} at {t_new} instead of {t_old}, and wear an N95 mask."
     if status == "mask":
         return f"{who}, your {act.lower()} stays at {t_new}, but please wear an N95 mask."
     return f"{who}, the air outside won't be safe for you during your usual hours. Please do your {act.lower()} indoors."
@@ -134,8 +147,11 @@ def validate(plans) -> str | None:
         if p.get("original_start") is not None and not (
                 isinstance(p["original_start"], str) and TIME_RE.match(p["original_start"])):
             return "original_start must look like 07:00."
-        if not isinstance(p.get("people", []), list):
-            return "people must be a list of names."
+        if not isinstance(p.get("people", []), list) or len(p.get("people", [])) > MAX_PEOPLE \
+                or not all(isinstance(n, str) and 0 < len(n) <= MAX_NAME for n in p.get("people", [])):
+            return f"people must be a list of up to {MAX_PEOPLE} names, each under {MAX_NAME} characters."
+        if not isinstance(p.get("activity", ""), str) or len(p.get("activity", "")) > MAX_ACTIVITY:
+            return f"Keep activity names under {MAX_ACTIVITY} characters."
     return None
 
 

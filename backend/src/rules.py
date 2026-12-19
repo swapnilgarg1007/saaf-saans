@@ -1,7 +1,10 @@
 """Fixed air-quality rules. No AI in this file.
 
 PM2.5 values are in µg/m³. Categories follow India's CPCB National AQI
-breakpoints for PM2.5. Each person type has two limits:
+breakpoints for PM2.5. The personal limits below are Saaf Saans's own choice, not
+CPCB's: CPCB's table says the "Moderate" band (61-90) can cause breathing discomfort
+for people with lung or heart disease, children and older adults, so children and
+elders get the same 60 limit as asthma. Each person type has two limits:
   ideal  - at or below this, the air is fine for this person
   limit  - above this, the activity should not happen outdoors
 """
@@ -18,10 +21,14 @@ CPCB_CATEGORIES = [
 
 PERSON_TYPES = {
     "healthy_adult": {"label": "Healthy adult", "ideal": 60, "limit": 120},
-    "child": {"label": "Child", "ideal": 30, "limit": 90},
-    "elder": {"label": "Elder", "ideal": 30, "limit": 90},
+    "child": {"label": "Child", "ideal": 30, "limit": 60},
+    "elder": {"label": "Elder", "ideal": 30, "limit": 60},
     "asthma_heart": {"label": "Asthma or heart condition", "ideal": 30, "limit": 60},
 }
+
+# Above this, everyone outdoors is told to wear an N95, whatever their limit
+# (CPCB's "Poor" band and above).
+MASK_ABOVE = 90
 
 # Activities that can't be swapped for an indoor version get a mask suggestion.
 NON_SWAPPABLE_KINDS = {"commute"}

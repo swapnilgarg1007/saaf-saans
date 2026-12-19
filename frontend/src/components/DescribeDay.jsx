@@ -28,8 +28,11 @@ function mockListening({ onText, onEnd }) {
 }
 
 /** Plain words (typed or spoken) -> the form below. The family still checks the form before planning. */
-export default function DescribeDay({ onFill, onPlan, disabled }) {
-  const [text, setText] = useState("");
+export default function DescribeDay({ onFill, onPlan, disabled, text: kept = "", onText }) {
+  // The text lives in App, so "Edit plans" comes back with it still typed.
+  const [own, setOwn] = useState(kept);
+  const text = onText ? kept : own;
+  const setText = onText || setOwn;
   const [state, setState] = useState({ busy: false, error: "", warnings: [], filled: "" });
   const [mic, setMic] = useState({ on: false, starting: false, level: 0, left: 0, language: "" });
   const listener = useRef(null);

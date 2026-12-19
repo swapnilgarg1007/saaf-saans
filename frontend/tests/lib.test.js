@@ -143,3 +143,18 @@ test("dropdown options always include the plan's own time and length", () => {
   const odd = timeOptions("08:40").map((o) => o.value);
   assert.equal(odd[odd.indexOf("08:40") - 1], "08:30");
 });
+
+test("the headline only says cleaner air when the number really went down", async () => {
+  const { summarise } = await import("../src/lib/summary.js");
+  const fitted = { id: "x", status: "moved", original_avg_pm2_5: 41, avg_pm2_5: 74, people: ["Aarav"] };
+  assert.equal(summarise([fitted]), "1 plan moved to fit the day");
+  const masked = { id: "y", status: "kept", original_avg_pm2_5: 102, avg_pm2_5: 102, mask_advised: true, people: ["Meera"] };
+  assert.equal(summarise([masked]), "Wear an N95 for 1 other plan");
+});
+
+test("Hindi times match the spoken briefing", async () => {
+  const { timeHi } = await import("../src/lib/i18n.js");
+  assert.equal(timeHi("07:00"), "सुबह 7 बजे");
+  assert.equal(timeHi("15:30"), "दोपहर साढ़े 3 बजे");
+  assert.equal(timeHi("18:45"), "शाम पौने 7 बजे");
+});

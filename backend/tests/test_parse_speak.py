@@ -72,7 +72,7 @@ def test_parse_drops_bad_items(monkeypatch):
     status, body = post("/parse", {"text": "something"})
     assert status == 200 and len(body["plans"]) == 1 and len(body["warnings"]) == 2
     yoga = body["plans"][0]
-    assert yoga["window"]["latest"] == "24:00" and yoga["duration_min"] == 30
+    assert yoga["window"]["latest"] == "23:59" and yoga["duration_min"] == 29  # a time field cannot hold 24:00
 
 
 def test_parse_errors():

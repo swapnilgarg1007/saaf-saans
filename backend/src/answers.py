@@ -6,7 +6,7 @@ Every number comes from the forecast, like the rest of the app.
 import re
 
 from planner import avg_exposure, clashes, to_hhmm, to_minutes, whole
-from rules import category, verdict
+from rules import MASK_ABOVE, category, verdict
 
 _TIME = re.compile(r"\b(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?(?![\d%])", re.I)
 HHMM = re.compile(r"\b(?:[01]\d|2[0-3]):[0-5]\d\b")
@@ -24,10 +24,26 @@ def clock(hhmm: str) -> str:
 _NOT_A_TIME = re.compile(r"\s*(?:hours?|hrs?|h\b|min|of\b|people|kids|km|years?|percent|µg|dec)", re.I)
 _LATE = re.compile(r"\b(evening|tonight|night|afternoon)\b|शाम|रात|दोपहर|\b(shaam|raat|dopahar)\b", re.I)
 _EARLY = re.compile(r"\b(morning|subah)\b|सुबह", re.I)
-_MEDICAL = re.compile(r"\b(inhaler|medicines?|medication|tablets?|dose|doctor|symptoms?|breathless|chest pain|trouble breathing)\b", re.I)
+_MEDICAL = re.compile(r"\b(inhaler|medicines?|medication|tablets?|dose|doctor|symptoms?|breathless|chest pain|trouble breathing"
+                      r"|cough\w*|wheez\w*|fever|sick|unwell|ill|dizzy|headache|tight chest|short of breath|out of breath"
+                      r"|asthma attack|attack|vomit\w*|sore throat|burning eyes|nausea)\b", re.I)
 _ABOUT_PLAN = re.compile(r"\b(why|reason|mov(?:e|ed|ing)|chang(?:e|ed)|when|what about|what time|how about|kept|indoors?)\b|क्यों|बदल|कब|किस समय|के बारे में", re.I)
 _MASK = re.compile(r"\b(masks?|n95)\b|मास्क", re.I)
-_MEDICAL_HI = re.compile(r"दवा|दवाई|इनहेलर|डॉक्टर|साँस फूल|सांस फूल|सीने में दर्द")
+_MEDICAL_HI = re.compile(r"दवा|दवाई|इनहेलर|डॉक्टर|साँस फूल|सांस फूल|सीने में दर्द|खाँसी|खांसी|खाँस|खांस|बुखार|बीमार|तबीयत|चक्कर|सिर दर्द|सिरदर्द"
+                         r"|\b(khansi|bukhar|beemar|bimar|tabiyat)\b", re.I)
+# "Will Aarav be okay in the evening?": a part of the day instead of a clock time.
+PERIODS = [  # (pattern, first start hour, last end hour, English, Hindi)
+    (re.compile(r"\b(tonight|night)\b|रात|\braat\b", re.I), 19, 23, "tonight", "रात में"),
+    (re.compile(r"\b(evening)\b|शाम|\bshaam\b", re.I), 16, 20, "in the evening", "शाम को"),
+    (re.compile(r"\b(afternoon)\b|दोपहर|\bdopahar\b", re.I), 12, 16, "in the afternoon", "दोपहर में"),
+    (re.compile(r"\b(morning)\b|सुबह|\bsubah\b", re.I), 5, 12, "in the morning", "सुबह"),
+]
+# Any answer from the AI that says whether going out is safe is rejected: only the rules may say that.
+SAFETY_CLAIM = re.compile(r"\b(safe|unsafe|safer|okay|ok|fine|alright|all right|satisfactory|good|great|healthy|harmless"
+                          r"|no problem|go ahead|yes|should be|better|recommended|can go|can still)\b"
+                          r"|सुरक्षित|ठीक|अच्छा|हाँ|बेहतर", re.I)
+_SAFETY_Q = re.compile(r"\b(ok|okay|safe|fine|alright|all right|can|should|could|go out|step out|allowed)\b"
+                       r"|ठीक|सुरक्षित|सकत|चाहिए|जा सक", re.I)
 MEDICAL_ANSWER_HI = ("यह डॉक्टर से पूछने वाला सवाल है। साफ़ साँस सिर्फ़ हवा के हिसाब से बाहर का समय तय करता है। "
                      "अगर किसी को साँस लेने में तकलीफ़ है, तो तुरंत डॉक्टरी मदद लीजिए।")
 CATEGORY_HI = {"Good": "अच्छा", "Satisfactory": "संतोषजनक", "Moderate": "मध्यम", "Poor": "ख़राब",
@@ -121,15 +137,37 @@ def _hindi_name_match(question: str, plans: list[dict]) -> dict | None:
     return next(iter(unique.values())) if len(unique) == 1 else None
 
 
+def _activity_hit(p: dict, question: str) -> bool:
+    q = question.lower()
+    words = [w for w in re.findall(r"[a-z]+", p["activity"].lower()) if len(w) > 3]
+    if any(w in q for w in words):
+        return True
+    pattern = _HI_KINDS.get(p.get("kind"))
+    return bool(pattern and pattern.search(question))
+
+
 def _find_plan(question: str, plans: list[dict]) -> dict | None:
     q = question.lower()
-    for p in plans:
-        names = [m["name"].lower() for m in p["people"]]
-        if any(re.search(rf"\b{re.escape(n)}\b", q) for n in names if n and n != "me"):
-            return p
-    found = _hindi_name_match(question, plans)
-    if found:
-        return found
+    named = [p for p in plans
+             if any(re.search(rf"\b{re.escape(n)}\b", q) for n in (m["name"].lower() for m in p["people"]) if n and n != "me")]
+    if not named:
+        found = _hindi_name_match(question, plans)
+        if not found:
+            found_all = [p for p in plans if _hindi_name_match(question, [p])]
+            named = found_all
+        else:
+            named = [found]
+            # The Hindi match picks one plan; keep the person's other plans too.
+            ids = {m["name"] for m in found["people"]}
+            named += [p for p in plans if p is not found and ids & {m["name"] for m in p["people"]}]
+    if named:
+        # Someone with two plans ("football" and "cricket"): the activity in the question decides.
+        by_activity = [p for p in named if _activity_hit(p, question)]
+        if len(by_activity) == 1:
+            return by_activity[0]
+        if len(named) == 1:
+            return named[0]
+        return None
     for p in plans:
         words = [w for w in re.findall(r"[a-z]+", p["activity"].lower()) if len(w) > 3]
         if any(w in q for w in words):
@@ -217,16 +255,21 @@ def rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[d
             at_hi, best_hi, cat_hi = time_hi(to_hhmm(when)), time_hi(best_start), CATEGORY_HI.get(cat, cat)
             if v == "unsafe":
                 return (f"बेहतर है नहीं। {at_hi} PM2.5 लगभग {whole(pm)} रहने का अनुमान है ({cat_hi}), जो "
-                        f"{_who_hi(plan)} सीमा {limit} से ज़्यादा है। {best_hi} बेहतर समय है, PM2.5 लगभग {whole(best_pm)}।")
-            tail_hi = "" if abs(pm - best_pm) < 3 else f" {best_hi} हवा और साफ़ है, लगभग {whole(best_pm)}।"
+                        f"{_who_hi(plan)} सीमा {limit} से ज़्यादा है। " + _plan_line(plan, chosen, best_start, best_pm, True))
+            tail_hi = "" if abs(pm - best_pm) < 3 or best_pm > limit else f" {best_hi} हवा और साफ़ है, लगभग {whole(best_pm)}।"
             return (f"हाँ। {at_hi} PM2.5 लगभग {whole(pm)} रहने का अनुमान है ({cat_hi}), जो {_who_hi(plan)} "
-                    f"सीमा {limit} के अंदर है।" + tail_hi)
+                    f"सीमा {limit} के अंदर है।" + tail_hi + _mask_hi(pm))
         if v == "unsafe":
             return (f"Better not. At {at} PM2.5 is forecast at about {whole(pm)} µg/m³, which is {cat} and above "
-                    f"{_who(plan)} limit of {limit}. {clock(best_start)} is the better time, at about {whole(best_pm)}.")
-        tail = "" if abs(pm - best_pm) < 3 else f" {clock(best_start)} is still cleaner, at about {whole(best_pm)}."
+                    f"{_who(plan)} limit of {limit}. " + _plan_line(plan, chosen, best_start, best_pm, False))
+        tail = "" if abs(pm - best_pm) < 3 or best_pm > limit else f" {clock(best_start)} is still cleaner, at about {whole(best_pm)}."
         return (f"Yes. At {at} PM2.5 is forecast at about {whole(pm)} µg/m³ ({cat}), within {_who(plan)} limit of {limit}."
-                + tail)
+                + tail + _mask_en(pm))
+
+    if plan and when is None:
+        period = next((x for x in PERIODS if x[0].search(question)), None)
+        if period:
+            return _period_answer(plan, period, hourly, final.get(plan["id"], {}), not_before, hi)
 
     chosen = final.get(plan["id"], {}) if plan else {}
     if plan and when is None and _MASK.search(question) and chosen.get("suggested_start") and chosen.get("avg_pm2_5"):
@@ -251,6 +294,12 @@ def rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[d
         # "Why was cricket moved?", "What about Papa?": the plan's own checked reason answers it.
         return HHMM.sub(lambda m: clock(m.group(0)), final[plan["id"]]["reason"])
 
+    if plan and when is None and _SAFETY_Q.search(question) and not _CLEANEST.search(question) and final.get(plan["id"]):
+        # "Will Aarav be okay?", "Can Papa go out today?": answer from the checked plan, not the AI.
+        f = final[plan["id"]]
+        if f.get("suggested_start") and isinstance(f.get("avg_pm2_5"), (int, float)):
+            return _plan_line(plan, f, f["suggested_start"], f["avg_pm2_5"], hi, lead=True)
+
     if _CLEANEST.search(question):
         day = {h: v for h, v in hourly.items() if 5 <= h <= 21 and v is not None and h * 60 >= not_before}
         if not day:
@@ -270,3 +319,78 @@ def rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[d
             answer += f" For {plan['activity'].lower()}, the plan suggests {clock(final[plan['id']]['suggested_start'])}."
         return answer
     return None
+
+
+def _mask_en(pm: float) -> str:
+    return f" PM2.5 is above {MASK_ABOVE}, so wear an N95." if pm > MASK_ABOVE else ""
+
+
+def _mask_hi(pm: float) -> str:
+    return f" PM2.5 {MASK_ABOVE} से ऊपर है, इसलिए N95 मास्क पहनिए।" if pm > MASK_ABOVE else ""
+
+
+def _plan_line(plan: dict, chosen: dict, start: str, pm: float, hi: bool, lead: bool = False) -> str:
+    """What the checked plan says, so the chat never contradicts it on a bad day."""
+    from voice import time_hi
+    status = chosen.get("status") or plan["default"]["status"]
+    limit = plan["limits"]["limit"]
+    act = plan["activity"]
+    if status == "indoor_swap" or (status != "mask" and pm > limit):
+        if hi:
+            return (f"आज {_who_hi(plan)} सीमा {limit} के अंदर बाहर का कोई समय नहीं है, सबसे साफ़ समय भी लगभग {whole(pm)} है। "
+                    f"{act} घर के अंदर कीजिए।")
+        return (f"No outdoor time today is within {_who(plan)} limit of {limit}: even the cleanest is about {whole(pm)} µg/m³. "
+                f"The plan is to do {act.lower()} indoors.")
+    if status == "mask":
+        if hi:
+            return f"योजना {act} {time_hi(start)} की है, PM2.5 लगभग {whole(pm)}। N95 मास्क ज़रूर पहनिए।"
+        return f"The plan is {act.lower()} at {clock(start)}, at about {whole(pm)} µg/m³, with an N95 mask."
+    cat = category(pm)["category"]
+    if hi:
+        first = "हाँ, योजना के समय पर। " if lead else ""
+        return (f"{first}{time_hi(start)} PM2.5 लगभग {whole(pm)} रहने का अनुमान है ({CATEGORY_HI.get(cat, cat)}), "
+                f"जो {_who_hi(plan)} सीमा {limit} के अंदर है।" + _mask_hi(pm))
+    if lead:
+        return (f"Yes, at the planned time. At {clock(start)} PM2.5 is forecast at about {whole(pm)} µg/m³ ({cat}), "
+                f"within {_who(plan)} limit of {limit}." + _mask_en(pm))
+    return f"{clock(start)} is the better time, at about {whole(pm)} µg/m³." + _mask_en(pm)
+
+
+def _period_answer(plan: dict, period, hourly: dict, chosen: dict, not_before: int, hi: bool) -> str:
+    """'Will Aarav be okay in the evening?': check every start in that part of the day with the rules."""
+    from voice import time_hi
+    _, first, last, en_name, hi_name = period
+    dur = plan["duration_min"]
+    busy = [(to_minutes(a), to_minutes(z)) for a, z in plan.get("busy", [])]
+    scored = []
+    for start in range(first * 60, last * 60 - dur + 1, 30):
+        if start < not_before or clashes(start, dur, busy):
+            continue
+        pm = avg_exposure(hourly, start, dur)
+        if pm is not None:
+            scored.append((pm, start))
+    limit = plan["limits"]["limit"]
+    if not scored:
+        if hi:
+            return f"{hi_name} {plan['activity']} के लिए कोई समय नहीं बचा या पूर्वानुमान नहीं है।"
+        return f"There's no time left {en_name} for {plan['activity'].lower()}, or no forecast for it."
+    low, high = min(scored)[0], max(scored)[0]
+    best_pm, best_start = min(scored)
+    span_en = f"about {whole(low)}" if whole(low) == whole(high) else f"about {whole(low)} to {whole(high)}"
+    span_hi = f"लगभग {whole(low)}" if whole(low) == whole(high) else f"लगभग {whole(low)} से {whole(high)}"
+    if best_pm > limit:
+        if hi:
+            return (f"नहीं। {hi_name} PM2.5 {span_hi} रहने का अनुमान है ({CATEGORY_HI.get(category(low)['category'])} या ज़्यादा), "
+                    f"जो {_who_hi(plan)} सीमा {limit} से ज़्यादा है। "
+                    + _plan_line(plan, chosen, chosen.get("suggested_start") or plan["default"]["start"],
+                                 chosen.get("avg_pm2_5") or plan["default"]["avg_pm2_5"], True))
+        return (f"No. {en_name[0].upper() + en_name[1:]} PM2.5 is forecast at {span_en} µg/m³ "
+                f"({category(low)['category']} or worse), above {_who(plan)} limit of {limit}. "
+                + _plan_line(plan, chosen, chosen.get("suggested_start") or plan["default"]["start"],
+                             chosen.get("avg_pm2_5") or plan["default"]["avg_pm2_5"], False))
+    cat = category(best_pm)["category"]
+    if hi:
+        return (f"{hi_name} सबसे साफ़ समय {time_hi(to_hhmm(best_start))} है, PM2.5 लगभग {whole(best_pm)} "
+                f"({CATEGORY_HI.get(cat, cat)}), जो {_who_hi(plan)} सीमा {limit} के अंदर है।" + _mask_hi(best_pm))
+    return (f"{en_name[0].upper() + en_name[1:]} the cleanest start is {clock(to_hhmm(best_start))}, at about "
+            f"{whole(best_pm)} µg/m³ ({cat}), within {_who(plan)} limit of {limit}." + _mask_en(best_pm))

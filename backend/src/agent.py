@@ -13,8 +13,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from planner import avg_exposure, template_reason, to_hhmm, to_minutes, whole
-from rules import NON_SWAPPABLE_KINDS, category, verdict
+from planner import avg_exposure, mask_tail, template_reason, to_hhmm, to_minutes, whole
+from rules import MASK_ABOVE, NON_SWAPPABLE_KINDS, category, verdict
 
 MODEL_ID = os.environ.get("MODEL_ID", "amazon.nova-lite-v1:0")
 REGION = os.environ.get("BEDROCK_REGION") or os.environ.get("AWS_REGION", "us-east-1")
@@ -230,6 +230,8 @@ def _finalise(p: dict, status: str, start: str, reason: str, agent_used: bool) -
         "original_avg_pm2_5": p["usual"]["avg_pm2_5"] if p.get("usual") else None,
         "avg_pm2_5": chosen["avg_pm2_5"], "category": chosen["category"], "color": chosen["color"],
         "options": p["options"], "reason_source": "agent" if agent_used else "rules",
+        "limit": p["limits"]["limit"],
+        "mask_advised": status == "mask" or (status != "indoor_swap" and chosen["avg_pm2_5"] > MASK_ABOVE),
     }
 
 
@@ -304,8 +306,19 @@ def _status_is_consistent(p: dict, status: str, start: str) -> bool:
     if status == "moved":
         return start != usual_start
     if status == "mask":
-        return p["kind"] in NON_SWAPPABLE_KINDS and start == usual_start
+        return p["kind"] in NON_SWAPPABLE_KINDS and start in {usual_start, p["default"]["start"]}
+    if p["kind"] in NON_SWAPPABLE_KINDS and p["default"]["status"] == "mask":
+        return False  # a commute in air above the mask level always gets the mask advice
     return p["default"]["status"] == "indoor_swap"  # only when the rules found no safe time
+
+
+def log_rejected(plan_id: str, why: str, text: str = "") -> None:
+    """One JSON line per rejected AI output, so CloudWatch can show why the rules took over."""
+    print(json.dumps({"event": "ai_rejected", "plan": plan_id, "why": why, "text": (text or "")[:300]},
+                     ensure_ascii=False))
+
+
+_CLEANER_CLAIM = re.compile(r"\b(clean(?:er|est)|drops?|falls?|lower|less|better|improv\w*)\b|%", re.I)
 
 
 def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[dict], bool]:
@@ -340,6 +353,7 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
             # The code, not the agent, makes sure no activity lands in a busy period.
             free = [o for o in p.get("all_options", p["options"]) if not _clashes(o["start"], p["duration_min"], spans) and o["verdict"] != "unsafe"]
             if d and d.start in valid_starts and _clashes(d.start, p["duration_min"], spans):
+                log_rejected(p["id"], f"{d.start} clashes with the note", d.reason)
                 if free:
                     best = min(free, key=lambda o: o["avg_pm2_5"])
                     out.append(_finalise(p, "moved", best["start"], template_reason(p, "moved", best["start"], mention_note=True), False))
@@ -348,6 +362,9 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
                                          template_reason(p, "indoor_swap", default["start"]), False))
                 continue
         if not d or d.start not in valid_starts or not _status_is_consistent(p, d.status, d.start):
+            log_rejected(p["id"], "no decision" if not d else ("start not a candidate" if d.start not in valid_starts
+                                                                else f"status {d.status} doesn't fit {d.start}"),
+                         d.reason if d else "")
             out.append(_finalise(p, default["status"], default["start"],
                                  template_reason(p, default["status"], default["start"]), False))
             continue
@@ -355,13 +372,27 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
         status = d.status
         # Safety net: never send someone outdoors into air the rules call unsafe.
         if status in ("kept", "moved") and chosen and chosen["verdict"] == "unsafe":
+            log_rejected(p["id"], f"chose {d.start}, unsafe for this group", d.reason)
             status, start = default["status"], default["start"]
             out.append(_finalise(p, status, start, template_reason(p, status, start), False))
             continue
         reason, from_agent = _drop_half_claim(clean_text(d.reason)), True
-        if (status in ("mask", "indoor_swap") or _false_cleanest(reason, p, chosen) or not _reason_is_grounded(reason, p) or not _reason_is_good(reason, p)
-                or not _times_match(reason, p, d.start, spans)):
+        usual = p.get("usual")
+        why = ("mask or indoor plans use fixed wording" if status in ("mask", "indoor_swap")
+               else "calls a time cleanest when another is cleaner" if _false_cleanest(reason, p, chosen)
+               else "says cleaner, but the new time isn't" if (status == "moved" and usual and chosen
+                                                                and chosen["avg_pm2_5"] >= usual["avg_pm2_5"]
+                                                                and _CLEANER_CLAIM.search(reason))
+               else "number not in the forecast" if not _reason_is_grounded(reason, p)
+               else "too vague (no name, number or under 10 words)" if not _reason_is_good(reason, p)
+               else "time not in the plan" if not _times_match(reason, p, d.start, spans)
+               else None)
+        if why:
+            if status not in ("mask", "indoor_swap"):
+                log_rejected(p["id"], why, reason)
             reason, from_agent = template_reason(p, status, d.start), False
+        elif chosen and chosen["avg_pm2_5"] > MASK_ABOVE and "n95" not in reason.lower():
+            reason += mask_tail(p, status, d.start)
         out.append(_finalise(p, status, d.start, reason, from_agent))
     return resolve_overlaps(planned, out), True
 

@@ -13,7 +13,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from agent import answer_question, fallback_decisions, plan_with_agent
-from forecast import get_hourly
+from forecast import ForecastUnavailable, get_hourly
 from planner import plan_day
 from rules import PERSON_TYPES
 
@@ -36,6 +36,9 @@ def _response(status: int, body: dict) -> dict:
 
 
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+WINDOW_RE = re.compile(r"^(([01]\d|2[0-3]):[0-5]\d|24:00)$")  # a window may end at midnight
+FORECAST_DOWN = ("The air-quality forecast isn't available right now, so there's no plan to show. "
+                 "Please try again in a few minutes.")
 MAX_ITEMS = 10  # keeps one request to one small model call
 MAX_NAME, MAX_ACTIVITY, MAX_NOTE = 40, 80, 300  # a little above the form's limits
 PLAN_KINDS = {"sport", "exercise", "commute", "other"}
@@ -78,25 +81,27 @@ def _validate(req) -> str | None:
     for p in req["plans"]:
         if not isinstance(p, dict):
             return "Each plan must be an object."
-        if not p.get("id") or not p.get("usual_start"):
+        if not isinstance(p.get("id"), str) or not p["id"].strip() or not p.get("usual_start"):
             return "Each plan needs an id and a usual_start like 07:00."
         plan_ids.append(p["id"])
         if not _is_time(p["usual_start"]):
             return "Plan start times must look like 07:00."
         if len(str(p.get("activity") or "")) > MAX_ACTIVITY or len(str(p.get("note") or "")) > MAX_NOTE:
             return f"Keep activity names under {MAX_ACTIVITY} characters and notes under {MAX_NOTE}."
+        if not isinstance(p.get("activity", ""), str) or not isinstance(p.get("note", "") or "", str):
+            return "Activity and note must be text."
         if p.get("kind", "other") not in PLAN_KINDS:
             return "Plan kind must be sport, exercise, commute or other."
         going = p.get("people")
         if not isinstance(going, list) or not going:
             return "Each plan needs at least one person going."
-        if any(pid not in person_ids for pid in going):
+        if any(not isinstance(pid, str) or pid not in person_ids for pid in going):
             return "A plan lists someone who isn't in the family."
         duration = p.get("duration_min", 60)
         if not _is_number(duration) or not 5 <= duration <= 720:
             return "Plan duration must be between 5 and 720 minutes."
         window = p.get("window") or {}
-        if not isinstance(window, dict) or not all(_is_time(v) for v in window.values()):
+        if not isinstance(window, dict) or not all(isinstance(v, str) and WINDOW_RE.match(v) for v in window.values()):
             return "Plan windows need times like 06:00 and 18:00."
         if window.get("earliest") and window.get("latest"):
             span = _minutes(window["latest"]) - _minutes(window["earliest"])
@@ -104,11 +109,15 @@ def _validate(req) -> str | None:
                 return "A plan's window must start before it ends and be long enough for the plan."
     if len(set(plan_ids)) != len(plan_ids):
         return "Each plan needs a different id."
+    if req.get("replay") is not None and not isinstance(req["replay"], bool):
+        return "replay must be true or false."
     loc = req.get("location") or {}
     if not isinstance(loc, dict) or not _is_number(loc.get("lat")) or not _is_number(loc.get("lon")):
         return "Location needs lat and lon."
     if not (-90 <= loc["lat"] <= 90 and -180 <= loc["lon"] <= 180):
         return "Location lat and lon are out of range."
+    if loc.get("name") is not None and not (isinstance(loc["name"], str) and len(loc["name"]) <= 80):
+        return "Location name must be text under 80 characters."
     if req.get("date") is not None and not (isinstance(req["date"], str) and DATE_RE.match(req["date"])):
         return "Date must look like 2026-12-19."
     return None
@@ -217,7 +226,10 @@ def handle_plan(req: dict) -> dict:
     err = _validate(req)
     if err:
         return _response(400, {"error": err})
-    loc, hourly, date, source, planned = _prepare(req)
+    try:
+        loc, hourly, date, source, planned = _prepare(req)
+    except ForecastUnavailable:
+        return _response(503, {"error": FORECAST_DOWN, "code": "forecast_unavailable"})
     agent_used, agent_error = False, None
     if USE_AGENT and not req.get("no_agent"):
         try:
@@ -227,6 +239,10 @@ def handle_plan(req: dict) -> dict:
             plans = fallback_decisions(planned)
     else:
         plans = fallback_decisions(planned)
+    import voice
+    for p in plans:  # the shared page can be shown in Hindi; these lines come from fixed templates
+        if "error" not in p:
+            p["line_hi"] = voice.line_for(p, "hi")
     result = {"date": date, "location": loc, "timeline": planned["timeline"], "plans": plans,
               "source": source, "disclaimer": DISCLAIMER, "agent_used": agent_used}
     if planned.get("station"):
@@ -242,13 +258,17 @@ def handle_plan(req: dict) -> dict:
 def handle_ask(body) -> dict:
     if not isinstance(body, dict):
         return _response(400, {"error": "Body must be a JSON object."})
-    req, question = body.get("request") or {}, str(body.get("question") or "").strip()
+    req, question = body.get("request") or {}, body.get("question")
+    question = question.strip() if isinstance(question, str) else ""
     err = _validate(req)
     if err or not question:
         return _response(400, {"error": err or "Ask a question."})
-    _, hourly, used_date, _, planned = _prepare(req)
-    from answers import hindi_times_are_real, numbers_are_real, plan_in_question, rules_answer
-    plans = body.get("plans") or []
+    try:
+        _, hourly, used_date, _, planned = _prepare(req)
+    except ForecastUnavailable:
+        return _response(503, {"error": FORECAST_DOWN, "code": "forecast_unavailable"})
+    from answers import SAFETY_CLAIM, hindi_times_are_real, numbers_are_real, plan_in_question, rules_answer
+    plans = _clean_final_plans(body.get("plans"))
     # Questions about a time or the cleanest hour get an answer computed from the forecast,
     # so it always matches the plan. Anything else goes to the agent.
     answer = rules_answer(question[:500], planned, hourly, plans, _not_before(used_date, bool(req.get("replay"))))
@@ -261,9 +281,14 @@ def handle_ask(body) -> dict:
             allowed = {int(p["suggested_start"][:2]) * 60 + int(p["suggested_start"][3:]) for p in plans
                        if isinstance(p, dict) and isinstance(p.get("suggested_start"), str)
                        and (about is None or p.get("id") == about["id"])}
-            if not _times_in(answer) <= allowed or not numbers_are_real(answer, planned, hourly) \
-                    or not hindi_times_are_real(answer, question, allowed):
-                print(f"ask answer rejected: {answer}")
+            why = ("makes a safety claim" if SAFETY_CLAIM.search(answer)
+                   else "time not in the plan" if not _times_in(answer) <= allowed
+                   else "number not in the forecast" if not numbers_are_real(answer, planned, hourly)
+                   else "Hindi time not in the plan" if not hindi_times_are_real(answer, question, allowed)
+                   else None)
+            if why:
+                from agent import log_rejected
+                log_rejected("ask", why, answer)
                 answer = None
         except Exception as e:
             print(f"ask failed: {e}")
@@ -274,10 +299,38 @@ def handle_ask(body) -> dict:
     return _response(200, {"answer": answer})
 
 
+FINAL_STATUSES = {"kept", "moved", "indoor_swap", "mask"}
+
+
+def _clean_final_plans(plans) -> list[dict]:
+    """The final plans the browser sends back with a question. Keep only well-formed ones."""
+    out = []
+    for p in plans if isinstance(plans, list) else []:
+        if not isinstance(p, dict) or not isinstance(p.get("id"), str):
+            continue
+        clean = {"id": p["id"][:40]}
+        if _is_time(p.get("suggested_start")):
+            clean["suggested_start"] = p["suggested_start"]
+        if _is_number(p.get("avg_pm2_5")) and 0 <= p["avg_pm2_5"] < 2000:
+            clean["avg_pm2_5"] = float(p["avg_pm2_5"])
+        if p.get("status") in FINAL_STATUSES:
+            clean["status"] = p["status"]
+        if isinstance(p.get("reason"), str):
+            clean["reason"] = p["reason"][:300]
+        for k in ("activity",):
+            if isinstance(p.get(k), str):
+                clean[k] = p[k][:MAX_ACTIVITY]
+        if isinstance(p.get("people"), list):
+            clean["people"] = [n[:MAX_NAME] for n in p["people"] if isinstance(n, str)][:MAX_ITEMS]
+        out.append(clean)
+    return out[:MAX_ITEMS]
+
+
 def handle_parse(body) -> dict:
     """Plain words -> people and plans for the form. The family checks the form before planning."""
     from text_parser import MAX_TEXT, parse_text
-    text = (body.get("text") or "").strip() if isinstance(body, dict) else ""
+    text = body.get("text") if isinstance(body, dict) else ""
+    text = text.strip() if isinstance(text, str) else ""
     if not text:
         return _response(400, {"error": "Describe your family's day in a sentence or two."})
     if len(text) > MAX_TEXT:
@@ -343,6 +396,19 @@ def handle_station(query: dict) -> dict:
 
 
 def lambda_handler(event, context):
+    try:
+        return _route(event)
+    except (TypeError, ValueError, KeyError, AttributeError, IndexError) as e:
+        print(json.dumps({"event": "bad_request", "error": repr(e)[:300]}))
+        return _response(400, {"error": "Couldn't read that request. Check the fields and try again."})
+    except Exception as e:
+        print(json.dumps({"event": "server_error", "error": repr(e)[:300]}))
+        return _response(500, {"error": "Something went wrong. Please try again."})
+
+
+def _route(event):
+    if not isinstance(event, dict):
+        raise TypeError("event must be an object")
     if event.get("warm"):  # the 5-minute EventBridge schedule
         return handle_warm()
     http = (event.get("requestContext") or {}).get("http") or {}

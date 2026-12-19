@@ -77,12 +77,17 @@ The response looks like this:
   "plans": [{"id": "a2", "activity": "Morning walk", "people": ["Papa"],
              "original_start": "07:00", "suggested_start": "15:00", "suggested_end": "15:45",
              "status": "moved", "reason": "...", "original_avg_pm2_5": 90.8, "avg_pm2_5": 40.7, "category": "Satisfactory",
-             "color": "green", "options": [...], "reason_source": "agent"}],
+             "color": "green", "options": [...], "reason_source": "agent", "limit": 60,
+             "mask_advised": false, "line_hi": "Papa, Morning walk सुबह 7 बजे की जगह दोपहर 3 बजे कीजिए। ..."}],
   "source": "...", "disclaimer": "...", "agent_used": true
 }
 ```
 
-The `status` field is one of `kept`, `moved`, `indoor_swap` or `mask`.
+The `status` field is one of `kept`, `moved`, `indoor_swap` or `mask`. `reason_source` is `agent` when Nova Lite chose the time and wrote the reason, `rules` otherwise. `mask_advised` is true whenever PM2.5 at the chosen time is above 90. `line_hi` is the plan in Hindi, from the same fixed templates as the voice.
+
+If the live forecast can't be fetched, `/plan` and `/ask` return HTTP 503 with `"code": "forecast_unavailable"`. The saved Delhi day is used only with `"replay": true`.
+
+When the code rejects something Nova Lite wrote, it prints one JSON line to CloudWatch, for example `{"event": "ai_rejected", "plan": "a2", "why": "number not in the forecast", "text": "..."}`. Filter the log group on `ai_rejected` to see them all.
 
 `POST /ask` takes `{"request": <same body as /plan>, "plans": <plans from the /plan response>, "question": "Can Papa go at 8?"}` and returns `{"answer": "..."}`.
 
@@ -98,7 +103,7 @@ The `status` field is one of `kept`, `moved`, `indoor_swap` or `mask`.
 
 `GET /warm` loads the heavy libraries and returns `{"warm": true}`. An EventBridge schedule sends `{"warm": true}` to the function every 5 minutes, and the page calls `/warm` when it opens.
 
-Notes are read twice: the agent extracts busy times, and `planner.note_busy` reads common patterns like "school 8 to 2", "tuition 5 to 7 PM" or "office 9:30-6" with fixed rules. No plan starts during a busy time or less than 30 minutes after it ends, even when the agent is unavailable.
+Notes are read twice: the agent extracts busy times, and `planner.note_busy` reads common patterns like "school 8 to 2", "School 8 AM to 2", "7:30am-1:30", "school until 2 PM", "tuition 5 to 7 PM" or "office 9:30-6" with fixed rules. No plan starts during a busy time or less than 30 minutes after it ends, even when the agent is unavailable.
 
 Try them locally:
 

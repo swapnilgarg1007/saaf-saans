@@ -94,10 +94,13 @@
           "avg_pm2_5": 85.1,
           "category": "Moderate",
           "color": "amber",
-          "verdict": "ok"
+          "verdict": "unsafe"
         }
       ],
-      "reason_source": "rules"
+      "reason_source": "rules",
+      "limit": 60,
+      "mask_advised": false,
+      "line_hi": "Aarav, Cricket practice सुबह साढ़े 6 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 52 प्रतिशत साफ़ होगी।"
     },
     {
       "id": "a2",
@@ -140,7 +143,10 @@
           "verdict": "unsafe"
         }
       ],
-      "reason_source": "rules"
+      "reason_source": "rules",
+      "limit": 60,
+      "mask_advised": false,
+      "line_hi": "Papa, Morning walk सुबह 7 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 55 प्रतिशत साफ़ होगी।"
     },
     {
       "id": "a3",
@@ -167,7 +173,10 @@
           "verdict": "ok"
         }
       ],
-      "reason_source": "rules"
+      "reason_source": "rules",
+      "limit": 120,
+      "mask_advised": false,
+      "line_hi": "Meera, Bike commute सुबह 9 बजे ही रखिए। इसे बदलने की ज़रूरत नहीं है।"
     }
   ],
   "source": "Open-Meteo, CAMS global air-quality forecast (about 45 km, 3-hourly model) (saved forecast from 18 Dec 2026, demo replay)",

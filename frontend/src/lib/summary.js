@@ -12,17 +12,20 @@ export function summarise(plans) {
   const ok = plans.filter((p) => !p.error);
   const by = (status) => ok.filter((p) => p.status === status);
   const moved = by("moved");
+  // Only a move to a lower number counts as "cleaner air"; a move around school or tuition may not be.
+  const cleaner = moved.filter((p) => p.original_avg_pm2_5 > 0 && p.avg_pm2_5 < p.original_avg_pm2_5);
+  const fitted = moved.length - cleaner.length;
   const parts = [];
-  if (moved.length) {
-    const drops = moved
-      .filter((p) => p.original_avg_pm2_5 > 0)
-      .map((p) => Math.round((100 * (p.original_avg_pm2_5 - p.avg_pm2_5)) / p.original_avg_pm2_5));
-    const best = Math.max(0, ...drops);
-    parts.push(`${count(moved.length, "plan", "plans")} moved to cleaner air${best > 0 ? `, up to ${best}% less PM2.5` : ""}`);
+  if (cleaner.length) {
+    const best = Math.max(0, ...cleaner.map((p) => Math.round((100 * (p.original_avg_pm2_5 - p.avg_pm2_5)) / p.original_avg_pm2_5)));
+    parts.push(`${count(cleaner.length, "plan", "plans")} moved to cleaner air${best > 0 ? `, up to ${best}% less PM2.5` : ""}`);
   }
+  if (fitted) parts.push(`${count(fitted, "plan", "plans")} moved to fit the day`);
   if (by("indoor_swap").length) parts.push(`${count(by("indoor_swap").length, "plan", "plans")} better indoors`);
   if (by("mask").length) parts.push(`${count(by("mask").length, "trip needs", "trips need")} an N95`);
-  if (!parts.length) return ok.length ? "Your usual times are fine" : "No plan could be scored";
+  const masked = ok.filter((p) => p.mask_advised && p.status !== "mask").length;
+  if (masked) parts.push(`Wear an N95 for ${count(masked, "other plan", "other plans")}`);
+  if (!parts.length) return ok.length ? "Your usual times are within everyone's limits" : "No plan could be scored";
   return parts.join(". ");
 }
 

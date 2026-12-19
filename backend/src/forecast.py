@@ -62,10 +62,15 @@ def available_dates(raw: dict) -> list[str]:
     return sorted({t[:10] for t in raw["hourly"]["time"]})
 
 
+class ForecastUnavailable(Exception):
+    """The live forecast couldn't be fetched. The saved Delhi day must never stand in for another city."""
+
+
 def get_hourly(lat: float, lon: float, date: str | None, replay: bool) -> tuple[dict[int, float], str, str]:
     """Return (hourly pm2.5 for the date, the date used, source label).
 
-    In replay mode, or if the live call fails, the saved real forecast is used.
+    In replay mode the saved real forecast (Delhi, 18 Dec 2026) is used. If the live call fails,
+    ForecastUnavailable is raised: showing Delhi's saved numbers for another city would be wrong.
     If the requested date isn't in the data, the last full day available is used.
     """
     source = SOURCE
@@ -73,8 +78,11 @@ def get_hourly(lat: float, lon: float, date: str | None, replay: bool) -> tuple[
     if not replay:
         try:
             raw = fetch_raw(lat, lon)
-        except Exception:  # network trouble: fall back to the saved forecast
-            raw = None
+        except Exception as e:
+            print(f"forecast failed: {e}")
+            raise ForecastUnavailable(str(e)[:200]) from e
+        if not raw.get("hourly", {}).get("time"):
+            raise ForecastUnavailable("empty forecast")
     if raw is None:
         raw = load_replay()
         source = SOURCE + " (saved forecast from 18 Dec 2026, demo replay)"

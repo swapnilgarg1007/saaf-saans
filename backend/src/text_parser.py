@@ -19,6 +19,7 @@ MAX_ITEMS = 10
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 DEFAULT_EARLIEST = "06:00"
 DEFAULT_LATEST = "20:00"
+LAST_MIN = 23 * 60 + 59  # a form time field can't hold 24:00
 
 PARSE_SYSTEM_PROMPT = """You turn a family's description of their day into structured data for Saaf Saans,
 an app that moves outdoor activities to cleaner-air times. Indian families write or speak in English,
@@ -120,12 +121,16 @@ def to_request(day: ParsedDay) -> tuple[list[dict], list[dict], list[str]]:
         # The window must contain the usual time and fit the activity.
         if plan.kind == "commute" and not _clean_time(plan.earliest) and not _clean_time(plan.latest):
             # A commute only shifts a little around its usual time.
-            earliest, latest = to_hhmm(max(0, s - 60)), to_hhmm(min(24 * 60, s + duration + 60))
+            earliest, latest = to_hhmm(max(0, s - 60)), to_hhmm(min(LAST_MIN, s + duration + 60))
         e_min = min(to_minutes(earliest), s)
         l_min = max(to_minutes(latest), s + duration)
-        if l_min > 24 * 60:
-            l_min = 24 * 60
-            duration = min(duration, l_min - s) or 5
+        if l_min > LAST_MIN:  # "ride home at 11 pm": the window must still end by 23:59
+            l_min = LAST_MIN
+            duration = max(5, min(duration, l_min - s))
+            if s + duration > l_min:
+                s = l_min - duration
+                start = to_hhmm(s)
+                e_min = min(e_min, s)
         item = {
             "id": f"a{len(plans) + 1}",
             "activity": _title(plan.activity),

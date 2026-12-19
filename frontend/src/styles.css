@@ -568,3 +568,15 @@ a.button-main:hover { background: var(--ink); }
   .run-abbr { display: inline; }
   .run { font-size: 0.8rem; font-stretch: normal; }
 }
+
+/* Plan cards come straight after the headline; on a phone the chat moves below everything else. */
+.results-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.chosen-by { margin-top: 0.35rem; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.01em; color: var(--slate); }
+.chosen-by::before { content: ""; display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; margin-right: 0.4rem; vertical-align: 0.05em; background: currentColor; opacity: 0.6; }
+.chosen-agent { color: #5b4bb7; }
+@media (max-width: 800px) {
+  .results { display: flex; flex-direction: column; }
+  .results-body { display: contents; }
+  .results-body > .chat { order: 10; margin-top: 1rem; }
+  .results > .glance, .results > .timeline { order: 5; }
+}

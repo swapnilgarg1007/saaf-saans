@@ -1,7 +1,7 @@
-import { airCategory, airColor, dropPercent, otherGoodTimes, STATUS_LABELS } from "../lib/summary.js";
+import { CATEGORY_HI, t } from "../lib/i18n.js";
+import { airCategory, airColor, dropPercent, otherGoodTimes } from "../lib/summary.js";
 import { formatTime, friendlyTimes } from "../lib/time.js";
 import { ChevronIcon } from "./icons.jsx";
-import LanguagePick from "./LanguagePick.jsx";
 import VoiceButton from "./VoiceButton.jsx";
 
 /** Usual time vs new time, as two bars: the drop is visible at a glance. */
@@ -32,7 +32,8 @@ function Compare({ plan }) {
   );
 }
 
-export default function PlanCard({ plan, activity, plans, lang, onLang, date }) {
+export default function PlanCard({ plan, activity, plans, lang, date, ui = "en" }) {
+  const tx = t(ui);
   if (plan.error) {
     return (
       <li className="card">
@@ -52,14 +53,17 @@ export default function PlanCard({ plan, activity, plans, lang, onLang, date }) 
         <h3>
           {plan.activity} <span>{plan.people.join(", ")}</span>
         </h3>
-        <span className={`status status-${plan.status}`}>{STATUS_LABELS[plan.status]}</span>
+        <span className={`status status-${plan.status}`}>{tx.status[plan.status]}</span>
       </div>
+      <p className={`chosen-by chosen-${plan.reason_source === "agent" ? "agent" : "rules"}`}>
+        {plan.reason_source === "agent" ? tx.chosenAgent : tx.chosenRules}
+      </p>
       <p className="times">
         {(moved || indoors) && plan.original_start && (
           <>
             <s>
               <span className="sr-only">Was </span>
-              {formatTime(plan.original_start)}
+              {tx.time(plan.original_start)}
             </s>
             <svg viewBox="0 0 28 12" width="28" height="12" aria-hidden="true">
               <path d="M1 6h24M20 1.500 25.500 6 20 10.500" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -67,15 +71,19 @@ export default function PlanCard({ plan, activity, plans, lang, onLang, date }) 
             <span className="sr-only">now </span>
           </>
         )}
-        <strong>{indoors ? "Indoors" : formatTime(plan.suggested_start)}</strong>
-        {!indoors && <span className="until">until {formatTime(plan.suggested_end)}</span>}
+        <strong>{indoors ? tx.indoors : tx.time(plan.suggested_start)}</strong>
+        {!indoors && <span className="until">{tx.until(plan.suggested_end)}</span>}
       </p>
-      <p className="reason">{friendlyTimes(plan.reason)}</p>
+      {ui === "hi" && plan.line_hi ? (
+        <p className="reason" lang="hi">{plan.line_hi}</p>
+      ) : (
+        <p className="reason">{friendlyTimes(plan.reason)}</p>
+      )}
       <Compare plan={plan} />
       {dropPercent(plan) === null && (
       <p className="air-line">
         <span className={`dot air-${plan.color}`} aria-hidden="true" />
-        {plan.category}, {Math.round(plan.avg_pm2_5)} µg/m³ {indoors ? "outdoors at the cleanest time" : "on average"}
+        {tx.air(ui === "hi" ? CATEGORY_HI[plan.category] || plan.category : plan.category, Math.round(plan.avg_pm2_5), indoors)}
       </p>
       )}
       {plan.people.length > 0 && (
@@ -85,15 +93,8 @@ export default function PlanCard({ plan, activity, plans, lang, onLang, date }) 
             person={plan.people[0]}
             lang={lang}
             date={date}
-            label={`Play for ${plan.people[0]}`}
+            label={tx.playFor(plan.people[0])}
             className="voice-card"
-          />
-          <LanguagePick
-            name={`voice-lang-${plan.id}`}
-            lang={lang}
-            onChange={onLang}
-            label={`Voice language for ${plan.people[0]}`}
-            className="segmented-light"
           />
         </div>
       )}
