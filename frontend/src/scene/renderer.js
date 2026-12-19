@@ -101,10 +101,96 @@ export function smogLevel(pm) {
   return 1 - Math.exp(-1.65 * x ** 1.45);
 }
 
-/** Returns { set, destroy }, or null when the browser has no WebGL. */
+const css = (c, alpha = 1) => `rgb(${c.map((v) => Math.round(v * 255)).join(" ")} / ${alpha})`;
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+
+/** The same city and colours on a plain 2D canvas, redrawn only when the time changes. */
+function createFlatScene(canvas) {
+  const g = canvas.getContext("2d");
+  if (!g) return null;
+  const art = drawSkyline(0.5);
+  const artContext = art.getContext("2d");
+  const pixels = artContext.getImageData(0, 0, art.width, art.height);
+  for (let i = 0; i < pixels.data.length; i += 4) pixels.data[i + 3] = pixels.data[i]; // white on black -> a mask
+  artContext.putImageData(pixels, 0, 0);
+  const strip = art.height / 4;
+  const layer = document.createElement("canvas");
+  layer.width = art.width;
+  layer.height = strip;
+  const paint = layer.getContext("2d");
+  const state = { minutes: 420, smog: 0.7 };
+  let frame = 0;
+
+  const draw = () => {
+    frame = 0;
+    const w = (canvas.width = canvas.clientWidth);
+    const h = (canvas.height = canvas.clientHeight);
+    if (!w || !h) return;
+    const v = skyAt(Math.min(24, state.minutes / 60));
+    const { smog } = state;
+    const night = v[10];
+    const horizon = v.slice(3, 6);
+    const haze = v.slice(6, 9);
+    const air = mix(horizon, haze, 0.25 + 0.75 * smog);
+    const dark = mix([0.115, 0.175, 0.225], [0.03, 0.05, 0.078], night);
+    const sky = g.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0.05, css(v.slice(0, 3)));
+    sky.addColorStop(0.85, css(mix(horizon, haze, smog * 0.8)));
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, h);
+    const tall = h * (w < 700 ? 0.42 : 0.56);
+    const wide = tall * 8;
+    const city = (index, color, lift, zoom = 1) => {
+      paint.globalCompositeOperation = "source-over";
+      paint.clearRect(0, 0, layer.width, strip);
+      paint.drawImage(art, 0, index * strip, art.width, strip, 0, 0, art.width, strip);
+      paint.globalCompositeOperation = "source-in";
+      paint.fillStyle = color;
+      paint.fillRect(0, 0, layer.width, strip);
+      g.drawImage(layer, w / 2 - (wide / zoom) * (w < 700 ? 0.535 : 0.5), h - tall - h * lift, wide / zoom, tall);
+      if (lift && index !== 3) {
+        g.fillStyle = color;
+        g.fillRect(0, h - h * lift - 1, w, h * lift + 1);
+      }
+    };
+    const fog = (from, strength) => {
+      const bank = g.createLinearGradient(0, h * from, 0, h);
+      bank.addColorStop(0, css(air, 0));
+      bank.addColorStop(1, css(air, strength * smog));
+      g.fillStyle = bank;
+      g.fillRect(0, h * from, w, h);
+    };
+    city(0, css(mix(dark, air, 0.52 + 0.43 * smog)), 0.085);
+    fog(0.4, 0.8);
+    city(1, css(mix(dark, air, 0.26 + 0.58 * smog)), 0.045);
+    if (night > 0.2) city(3, css([1, 0.78, 0.46], night * 0.8), 0.045);
+    fog(0.6, 0.6);
+    city(2, css(mix(dark.map((c) => c * 0.72), air, 0.04 + 0.36 * smog)), 0);
+  };
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(draw);
+  };
+  const sized = new ResizeObserver(schedule);
+  sized.observe(canvas);
+  schedule();
+  return {
+    set(minutes, pm) {
+      state.minutes = minutes;
+      state.smog = smogLevel(pm);
+      schedule();
+    },
+    destroy() {
+      cancelAnimationFrame(frame);
+      frame = -1;
+      sized.disconnect();
+    },
+  };
+}
+
+/** Returns { set, destroy }. Without WebGL it draws a simpler, still city instead. */
 export function createScene(canvas, { still }) {
   const gl = canvas.getContext("webgl", { antialias: false, alpha: false, powerPreference: "low-power" });
-  if (!gl) return null;
+  if (!gl) return createFlatScene(canvas);
   const compile = (type, source) => {
     const s = gl.createShader(type);
     gl.shaderSource(s, source);

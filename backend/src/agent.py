@@ -46,7 +46,7 @@ write 17:00-19:00). Leave it empty when there is no note.
 
 The reason must describe YOUR chosen start time exactly. Mention start times only, never when the activity ends. Style examples (different family, made-up
 numbers; never copy their names, times or numbers):
-- "Move Dadi's yoga from 6 AM to 1 PM, when PM2.5 falls from about 120 to 55 — less than half the smog."
+- "Move Dadi's yoga from 6 AM to 1 PM, when PM2.5 falls from about 120 to 55."
 - "Shift Riya's football to 5 PM, after tuition, with PM2.5 near 60 instead of 110 at 7 AM."
 - "Kabir's scooter ride can't move, and 10 AM is the cleanest slot in his window, so wear an N95."
 """
@@ -244,6 +244,14 @@ def fallback_decisions(planned: dict) -> list[dict]:
     return resolve_overlaps(planned, out)
 
 
+HALF_CLAIM = re.compile(r"\s*[,;—–-]\s*(?:which is |that's |that is )?(?:\w+\s+){0,2}half\b[^.]*(?=\.|$)", re.I)
+
+
+def _drop_half_claim(reason: str) -> str:
+    """Cut endings like ", nearly half the smog": the model gets them wrong, and the numbers already say it."""
+    return HALF_CLAIM.sub("", reason)
+
+
 def _false_cleanest(reason: str, p: dict, chosen: dict | None) -> bool:
     """True if the reason calls a time the cleanest when another allowed time is cleaner."""
     if not chosen or "cleanest" not in reason.lower():
@@ -350,7 +358,7 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
             status, start = default["status"], default["start"]
             out.append(_finalise(p, status, start, template_reason(p, status, start), False))
             continue
-        reason, from_agent = clean_text(d.reason), True
+        reason, from_agent = _drop_half_claim(clean_text(d.reason)), True
         if (status in ("mask", "indoor_swap") or _false_cleanest(reason, p, chosen) or not _reason_is_grounded(reason, p) or not _reason_is_good(reason, p)
                 or not _times_match(reason, p, d.start, spans)):
             reason, from_agent = template_reason(p, status, d.start), False

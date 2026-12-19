@@ -78,3 +78,17 @@ def test_false_cleanest_is_caught():
     worse = next(o for o in p["options"] if o["start"] == "13:00")
     assert agent_mod._false_cleanest("It is the cleanest time.", p, worse)
     assert not agent_mod._false_cleanest("It is the cleanest time.", p, p["options"][0])
+
+
+def test_wrong_half_claims_are_cut():
+    cut = agent_mod._drop_half_claim
+    assert cut("Move it to 3 PM, when PM2.5 drops from about 88 to 43 — nearly half the smog.") == "Move it to 3 PM, when PM2.5 drops from about 88 to 43."
+    assert cut("Move it to 3 PM, when PM2.5 drops from about 91 to 41, more than half the smog.") == "Move it to 3 PM, when PM2.5 drops from about 91 to 41."
+    assert cut("Move Papa's walk to 3 PM, when PM2.5 is 41.") == "Move Papa's walk to 3 PM, when PM2.5 is 41."
+
+
+def test_hindi_answers_only_use_planned_times():
+    from answers import hindi_times_are_real
+    asked = "पापा 8 बजे जा सकते हैं?"
+    assert hindi_times_are_real("8 बजे नहीं, 3 बजे जाएं।", asked, {900})
+    assert not hindi_times_are_real("8 बजे नहीं, 12 बजे जाएं।", asked, {900})

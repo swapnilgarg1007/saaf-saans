@@ -85,6 +85,12 @@ def numbers_are_real(answer: str, planned: dict, hourly: dict) -> bool:
     return all(float(n) in real for n in re.findall(r"\d+(?:\.\d+)?", text))
 
 
+def hindi_times_are_real(answer: str, question: str, allowed: set[int]) -> bool:
+    """Hindi answers write times as "3 बजे". Each must be a planned time or one the family asked about."""
+    hours = {m // 60 % 12 for m in allowed} | {int(h) % 12 for h in re.findall(r"(\d{1,2})(?::\d{2})?\s*बजे", question)}
+    return all(int(h) % 12 in hours for h in re.findall(r"(\d{1,2})(?::\d{2})?\s*बजे", answer))
+
+
 def _who(p: dict) -> str:
     names = [m["name"] for m in p["people"]]
     if [n.lower() for n in names] == ["me"]:
