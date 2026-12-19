@@ -61,7 +61,7 @@ export default function Results({ request, result, onEdit, shared = false, expir
       <div className="results-head">
         <div>
           <h2 ref={heading} tabIndex={-1}>
-            {ui === "hi" ? summaryHi(result.plans) : summarise(result.plans)}
+            {ui === "hi" ? summaryHi(result.plans, result.date) : summarise(result.plans)}
           </h2>
           <p>
             {result.location.name}, {tx.date(result.date)}

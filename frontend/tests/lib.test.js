@@ -158,3 +158,10 @@ test("Hindi times match the spoken briefing", async () => {
   assert.equal(timeHi("15:30"), "दोपहर साढ़े 3 बजे");
   assert.equal(timeHi("18:45"), "शाम पौने 7 बजे");
 });
+
+test("the Hindi headline names the plan's day, not today", async () => {
+  const { summaryHi } = await import("../src/lib/i18n.js");
+  const line = summaryHi([{ id: "a1", status: "moved" }], "2026-12-20");
+  assert.match(line, /^रविवार की योजना/);
+  assert.doesNotMatch(line, /आज/);
+});

@@ -35,8 +35,11 @@ def _clock(h: int, m: int, mer: str | None) -> int | None:
     return h * 60 + m if 0 <= h <= 24 else None
 
 
-def note_busy(note: str | None, usual: int | None = None) -> list[tuple[int, int]]:
-    """Busy periods (minutes after midnight) written in a note, like 'school 8 to 2'."""
+def note_busy(note: str | None, usual: int | None = None, duration: int = 0, kind: str = "") -> list[tuple[int, int]]:
+    """Busy periods (minutes after midnight) written in a note, like 'school 8 to 2'.
+
+    usual, duration and kind describe the plan the note belongs to.
+    """
     spans = []
     for h1, m1, mer1, h2, m2, mer2 in _RANGE.findall(note or ""):
         h1, h2, m1, m2 = int(h1), int(h2), int(m1 or 0), int(m2 or 0)
@@ -72,8 +75,19 @@ def note_busy(note: str | None, usual: int | None = None) -> list[tuple[int, int
         if not mer and not school_like:
             continue  # "busy till 2" alone could be 2 AM or 2 PM
         end = _clock(h, m, mer) if mer else _clock(h, m, "p" if 1 <= h <= 6 else ("a" if 7 <= h <= 11 else None))
-        if end is not None and DAY_START_MIN < end <= 24 * 60:
-            spans.append((DAY_START_MIN, end))
+        if end is None or not DAY_START_MIN < end <= 24 * 60:
+            continue
+        begin = DAY_START_MIN
+        if usual is not None and usual < end:
+            done = usual + duration
+            if not school_like and abs(end - done) <= 15:
+                continue  # "practice until 8" is the activity's own end, not a clash
+            if usual < 12 * 60 or kind in NON_SWAPPABLE_KINDS:
+                # No start is written, and the plan usually happens first: cricket before school,
+                # or the ride to the office. So the busy time begins after it.
+                begin = done
+        if begin < end:
+            spans.append((begin, end))
     return spans
 
 
@@ -154,7 +168,7 @@ def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_befor
 
     # When planning for today, times that have already passed are not options.
     window_start = max(earliest, not_before)
-    busy = note_busy(plan.get("note"), usual)
+    busy = note_busy(plan.get("note"), usual, duration, plan.get("kind", "other"))
     usual_passed = usual < not_before or clashes(usual, duration, busy)
 
     # Candidates: every whole hour in the window, plus the usual time,

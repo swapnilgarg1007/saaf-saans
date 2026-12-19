@@ -29,7 +29,7 @@ The air changes a lot within one day. In the forecast issued on 18 December 2026
 - **Works around real life.** School and office hours in a note are kept free. If no hour is safe, it suggests doing the activity indoors. A commute moves to the cleanest time it can (up to an hour either way), with an N95. Anyone going out when PM2.5 is above 90 is told to wear an N95, even if that's within their own limit.
 - **Speaks to the people at risk.** Amazon Polly reads each person's plan aloud in **Hindi** or English, with captions. One language switch sets every Play button.
 - **Shares on WhatsApp.** A link that works for 7 days lets Papa open the plan on his own phone. A shared plan opens in **Hindi** (with a switch to English), and the voice comes first, with a **Play** button for each person.
-- **Answers follow-ups, in English or Hindi.** "Can Papa still go at 8?" or *"क्या आरव शाम 6 बजे खेल सकता है?"* is answered from the same forecast, with real numbers, in the language it was asked. It also answers "in the evening" or "tonight" from the rules, knows when a time has already passed or clashes with school, never contradicts the plan on a bad day, and sends questions about symptoms or medicines to a doctor.
+- **Answers follow-ups, in English or Hindi.** "Can Papa still go at 8?" or *"क्या आरव शाम 6 बजे खेल सकता है?"* is answered from the same forecast, with real numbers, in the language it was asked. It also answers "in the evening" or "tonight" from the rules, understands "now" and "noon", knows when a time has already passed or clashes with school, never contradicts the plan on a bad day, and sends questions about symptoms or medicines to a doctor.
 - **Easy to learn.** The **Help** button walks through each part of the page, on phones and computers.
 
 | Describe your day | Check the details |
@@ -99,7 +99,7 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **No medical advice.** Questions about medicines, inhalers or symptoms ("Papa is coughing, can he walk at 3?"), in English or Hindi, get "ask a doctor" instead of an answer.
 - **The API refuses bad requests,** such as a time window that ends before it starts, a plan with nobody going, an impossible location, or fields of the wrong type. Malformed requests get a 400, never a crash, and voice text has the same length limits as the form.
 
-Each of these has a test. There are 111 backend tests in `backend/tests` and 21 frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 130 backend tests in `backend/tests` and 22 frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 

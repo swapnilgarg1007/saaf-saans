@@ -60,49 +60,65 @@ export default function App() {
   const [sharedError, setSharedError] = useState("");
   const [describe, setDescribe] = useState("");
   const formRef = useRef(null);
-  const lastPlan = useRef(null); // the plan on screen, so Forward after Back can show it again
+  const shownPlans = useRef(new Map()); // plans seen on this page, by id, so Back and Forward are instant
+  const wanted = useRef(null); // the plan id being loaded; a newer Back or Forward replaces it
 
-  useEffect(() => {
-    warmUp();
-    if (!opening) return;
-    let cancelled = false;
-    getShared(opening)
+  /** Show one plan again, with the form that made it if it was made in this tab. */
+  const show = (id, shown) => {
+    const own = readOwn(id);
+    if (own) {
+      setForm(own.form);
+      setDescribe(own.describe || "");
+      setErrors({});
+      setFilled((n) => n + 1);
+    }
+    shownPlans.current.set(id, shown);
+    setPlanned(shown);
+  };
+
+  const loadPlan = (id) => {
+    wanted.current = id;
+    setOpening(id);
+    getShared(id)
       .then((d) => {
-        if (cancelled) return;
-        // A plan made in this tab (then refreshed) opens as your own, with its form, not as "shared with you".
-        const own = readOwn(opening);
-        if (own) {
-          setForm(own.form);
-          setDescribe(own.describe || "");
-          setFilled((n) => n + 1);
-        }
-        const shown = { request: d.request, result: d.result, shared: !own, expiresAt: d.expires_at };
-        lastPlan.current = shown;
-        setPlanned(shown);
+        if (wanted.current !== id) return;
+        // A plan made in this tab (then refreshed) opens as your own, not as "shared with you".
+        show(id, { request: d.request, result: d.result, shared: !readOwn(id), expiresAt: d.expires_at });
       })
       .catch((e) => {
-        if (cancelled) return;
+        if (wanted.current !== id) return;
         setSharedError(e.message);
+        setPlanned(null);
         // Drop the broken link from the address bar so a reload doesn't show the error again.
         window.history.replaceState(null, "", addressWithPlan(null));
       })
-      .finally(() => !cancelled && setOpening(null));
+      .finally(() => {
+        if (wanted.current !== id) return;
+        wanted.current = null;
+        setOpening(null);
+      });
+  };
+
+  useEffect(() => {
+    warmUp();
+    if (opening) loadPlan(opening);
+    // Back from the results goes to the form; Back or Forward to a plan's address shows that plan.
+    const onPop = () => {
+      const id = new URLSearchParams(window.location.search).get("plan");
+      wanted.current = null;
+      setOpening(null);
+      setSharedError("");
+      if (!id) setPlanned(null);
+      else if (shownPlans.current.has(id)) show(id, shownPlans.current.get(id));
+      else loadPlan(id);
+    };
+    window.addEventListener("popstate", onPop);
     return () => {
-      cancelled = true;
+      wanted.current = null;
+      window.removeEventListener("popstate", onPop);
     };
     // Only on first load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Back from the results goes to the form; Forward shows the plan again.
-  useEffect(() => {
-    const onPop = () => {
-      const id = new URLSearchParams(window.location.search).get("plan");
-      if (!id) setPlanned(null);
-      else if (lastPlan.current?.result.share_id === id) setPlanned(lastPlan.current);
-    };
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
   }, []);
 
   const leaveShared = () => {
@@ -166,10 +182,10 @@ export default function App() {
     try {
       const result = await planDay(request);
       const shown = { request, result };
-      lastPlan.current = shown;
       setPlanned(shown);
       if (result.share_id && !IS_MOCK) {
         // ?plan=<id> in the address: Back returns to the form and a refresh keeps the plan.
+        shownPlans.current.set(result.share_id, shown);
         saveOwn(result.share_id, form, describe);
         window.history.pushState(null, "", addressWithPlan(result.share_id));
       }
@@ -212,6 +228,7 @@ export default function App() {
           </main>
         ) : planned ? (
           <Results
+            key={planned.result.share_id}
             request={planned.request}
             result={planned.result}
             shared={Boolean(planned.shared)}

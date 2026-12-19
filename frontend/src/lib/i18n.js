@@ -62,7 +62,7 @@ export function t(lang) {
 }
 
 /** Headline for the shared page in Hindi. */
-export function summaryHi(plans) {
+export function summaryHi(plans, date) {
   const ok = plans.filter((p) => !p.error);
   const n = (s) => ok.filter((p) => p.status === s).length;
   const parts = [];
@@ -72,5 +72,7 @@ export function summaryHi(plans) {
   const masked = ok.filter((p) => p.mask_advised && p.status !== "mask").length;
   if (masked) parts.push(`${masked} और में N95 पहनें`);
   if (!parts.length) return ok.length ? "रोज़ का समय सबकी सीमा के अंदर है" : "कोई योजना नहीं बन सकी";
-  return `आज की योजना: ${parts.join(", ")}`;
+  // The weekday, not "today": a plan is usually shared the evening before.
+  const day = new Intl.DateTimeFormat("hi-IN", { weekday: "long", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+  return `${day} की योजना: ${parts.join(", ")}`;
 }
