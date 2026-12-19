@@ -3,7 +3,7 @@ import { IS_MOCK } from "../api.js";
 import { Logo } from "./icons.jsx";
 import Tour from "./Tour.jsx";
 
-export default function Header({ replay, onReplay, disabled, tagline = true }) {
+export default function Header({ disabled, tagline = true }) {
   const [touring, setTouring] = useState(false);
   const helpButton = useRef(null);
   const closeTour = () => {
@@ -31,11 +31,6 @@ export default function Header({ replay, onReplay, disabled, tagline = true }) {
         >
           <span aria-hidden="true">?</span> Help
         </button>
-        <label className="switch">
-          <input type="checkbox" role="switch" checked={replay} disabled={disabled} onChange={(e) => onReplay(e.target.checked)} />
-          <span className="switch-track" aria-hidden="true" />
-          Demo replay
-        </label>
       </div>
       {touring && <Tour onClose={closeTour} />}
     </header>

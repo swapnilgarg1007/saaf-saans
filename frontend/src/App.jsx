@@ -14,9 +14,12 @@ import { buildRequest, fromParsed, REPLAY, validate } from "./lib/request.js";
 import { istDate } from "./lib/time.js";
 import sample from "./mock/sample-request.json";
 
+// For recording the demo: open the site with ?demo to use one saved Delhi day, so every take has the same numbers.
+const DEMO = new URLSearchParams(window.location.search).has("demo");
+
 function emptyForm() {
   const people = [{ id: "p1", name: "", type: "healthy_adult" }];
-  return { replay: false, location: CITIES[0], date: istDate(1), people, plans: [newPlan([], people)] };
+  return { replay: DEMO, location: CITIES[0], date: istDate(1), people, plans: [newPlan([], people)] };
 }
 
 export default function App() {
@@ -114,13 +117,8 @@ export default function App() {
     }
   };
 
-  const changeReplay = (replay) => {
-    update({ replay });
-    setPlanned(null);
-  };
-
   const landing = !opening && !planned;
-  const header = <Header replay={form.replay} onReplay={changeReplay} disabled={loading} tagline={!landing} />;
+  const header = <Header disabled={loading} tagline={!landing} />;
 
   return (
     <>

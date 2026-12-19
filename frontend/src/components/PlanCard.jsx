@@ -1,5 +1,6 @@
 import { airCategory, airColor, dropPercent, otherGoodTimes, STATUS_LABELS } from "../lib/summary.js";
 import { formatTime, friendlyTimes } from "../lib/time.js";
+import LanguagePick from "./LanguagePick.jsx";
 import VoiceButton from "./VoiceButton.jsx";
 
 /** Usual time vs new time, as two bars: the drop is visible at a glance. */
@@ -30,7 +31,7 @@ function Compare({ plan }) {
   );
 }
 
-export default function PlanCard({ plan, activity, plans, lang, date }) {
+export default function PlanCard({ plan, activity, plans, lang, onLang, date }) {
   if (plan.error) {
     return (
       <li className="card">
@@ -77,14 +78,23 @@ export default function PlanCard({ plan, activity, plans, lang, date }) {
       </p>
       )}
       {plan.people.length > 0 && (
-        <VoiceButton
-          plans={plans}
-          person={plan.people[0]}
-          lang={lang}
-          date={date}
-          label={`Play for ${plan.people[0]}`}
-          className="voice-card"
-        />
+        <div className="voice-row">
+          <VoiceButton
+            plans={plans}
+            person={plan.people[0]}
+            lang={lang}
+            date={date}
+            label={`Play for ${plan.people[0]}`}
+            className="voice-card"
+          />
+          <LanguagePick
+            name={`voice-lang-${plan.id}`}
+            lang={lang}
+            onChange={onLang}
+            label={`Voice language for ${plan.people[0]}`}
+            className="segmented-light"
+          />
+        </div>
       )}
       {!indoors && others.length > 0 && (
         <details>

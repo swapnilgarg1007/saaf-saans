@@ -1,4 +1,6 @@
 import { cleanestAhead, OPENING_DATE, OPENING_HOURS, pmAt } from "../src/lib/openingDay.js";
+import { cleanestStretch, smoothPath } from "../src/lib/dayCurve.js";
+import { LIMITS, strictestLimit } from "../src/lib/limits.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -115,4 +117,17 @@ test("smog avoided adds up exposure (PM2.5 × hours) for moved plans", async () 
   assert.equal(smogAvoidedLine(s), "Papa breathes 55% less smog, Aarav 52% less, during the moved plans.");
   assert.equal(smogAvoidedLine(smogAvoided([{ ...plans[0], people: ["Me"] }])), "You breathe 55% less smog during the moved plans.");
   assert.equal(smogAvoided([plans[2]]), null);
+});
+
+test("the limit line uses the backend's limits and the most sensitive person going", () => {
+  const python = readFileSync(new URL("../../backend/src/rules.py", import.meta.url), "utf8");
+  for (const [type, limit] of Object.entries(LIMITS)) assert.match(python, new RegExp(`"${type}":.*"limit": ${limit}\\}`));
+  assert.deepEqual(strictestLimit(sample, response.plans), { name: "Papa's", limit: 60 });
+  assert.deepEqual(strictestLimit(sample, [response.plans[2]]), { name: "Meera's", limit: 120 });
+});
+
+test("the smog curve stays within the forecast and the cleanest stretch is right", () => {
+  assert.deepEqual(cleanestStretch(response.timeline), { start: "12:00", end: "18:00" });
+  const ys = [...smoothPath([[0, 10], [10, 50], [20, 48], [30, 5]]).matchAll(/,(-?[\d.]+)/g)].map((m) => Number(m[1]));
+  assert.ok(Math.min(...ys) >= 5 && Math.max(...ys) <= 50);
 });

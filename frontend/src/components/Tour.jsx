@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /**
  * A short guided tour. It steps through whatever is on screen now (the planner,
@@ -15,11 +15,9 @@ const STEPS = [
   { sel: ".results-head", title: "Your plan at a glance", text: "How many plans moved, and how much cleaner the air is at the new times." },
   { sel: ".listen", title: "Hear the plan", text: "Pick \u0939\u093f\u0902\u0926\u0940 or English and play the plan aloud, for family members who would rather listen than read." },
   { sel: ".share", title: "Send it to the family", text: "Share a link on WhatsApp. It opens on any phone, with no account, and lasts 7 days." },
-  { sel: ".timeline", title: "The day's smog", text: "Taller bars mean dirtier air. The arrows show where each plan moved." },
+  { sel: ".timeline", title: "The day's smog", text: "The higher the shape, the dirtier the air. The dashed line is the limit of the most sensitive person, and the arrows show where each plan moved." },
   { sel: ".cards", title: "Each plan", text: "The old and new time, the reason, and the PM2.5 before and after. Play reads one person's plan aloud." },
   { sel: ".chat", title: "Ask about this plan", text: "Ask follow-up questions, like \u201cCan Papa still go at 8?\u201d. Answers come from the same forecast." },
-  // Both
-  { sel: ".switch", title: "Demo replay", text: "Turn this on to use a saved real Delhi forecast, so you can try the app with the same numbers every time." },
 ];
 
 const PAD = 8;
@@ -30,48 +28,120 @@ function visible(el) {
   return r.width > 0 && r.height > 0;
 }
 
+const EDGE = 12;
+const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+const mix = (a, b, t) => a + (b - a) * t;
+
+/** Where the highlight and the card go on screen when the target sits at `r`. */
+function layout(r, cardH) {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const width = Math.min(360, vw - EDGE * 2);
+  const below = r.bottom + PAD + GAP;
+  const above = r.top - PAD - GAP - cardH;
+  let top = vh - cardH - EDGE; // a section taller than the screen: pin the card to the bottom
+  if (below + cardH <= vh - EDGE) top = below;
+  else if (above >= EDGE) top = above;
+  return {
+    x: r.left - PAD,
+    y: r.top - PAD,
+    w: r.width + PAD * 2,
+    h: r.height + PAD * 2,
+    cx: Math.min(Math.max(EDGE, r.left + r.width / 2 - width / 2), vw - width - EDGE),
+    cy: top,
+  };
+}
+
+/** The scroll position that shows the section and the card together. */
+function scrollFor(r, cardH) {
+  const vh = window.innerHeight;
+  const group = r.height + PAD * 2 + GAP + cardH;
+  const space = Math.max(EDGE, (vh - group) / 2); // centred if both fit, otherwise the section starts at the top
+  const max = document.documentElement.scrollHeight - vh;
+  return Math.min(Math.max(0, window.scrollY + r.top - PAD - space), max);
+}
+
 export default function Tour({ onClose }) {
   const [steps] = useState(() =>
     STEPS.map((s) => ({ ...s, el: document.querySelector(s.sel) })).filter((s) => s.el && visible(s.el)),
   );
   const [i, setI] = useState(0);
-  const [rect, setRect] = useState(null);
-  const [cardH, setCardH] = useState(0);
   const card = useRef(null);
+  const spot = useRef(null);
+  const shown = useRef(null); // the layout on screen now
   const step = steps[i];
   const last = i === steps.length - 1;
 
-  const measure = useCallback(() => {
-    if (step) setRect(step.el.getBoundingClientRect());
-  }, [step]);
-
-  // Bring the step into view, then follow it while the page scrolls or resizes.
-  useEffect(() => {
+  // One animation moves the page, the highlight and the card together, so nothing chases anything.
+  // Positions are written straight to the elements: no React render per frame.
+  useLayoutEffect(() => {
     if (!step) return undefined;
-    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const tall = step.el.getBoundingClientRect().height > window.innerHeight * 0.55;
-    step.el.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: tall ? "start" : "center" });
-    let frame = 0;
-    const onMove = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(measure);
+    const put = (l) => {
+      shown.current = l;
+      const box = spot.current.style;
+      box.transform = `translate(${l.x}px, ${l.y}px)`;
+      box.width = `${l.w}px`;
+      box.height = `${l.h}px`;
+      card.current.style.transform = `translate(${l.cx}px, ${l.cy}px)`;
     };
-    measure();
-    window.addEventListener("scroll", onMove, { passive: true });
-    window.addEventListener("resize", onMove);
-    const settle = setTimeout(measure, 450);
+    const jump = (y) => window.scrollTo({ top: y, behavior: "instant" });
+    const here = () => layout(step.el.getBoundingClientRect(), card.current.offsetHeight);
+
+    card.current.focus({ preventScroll: true });
+    const fromY = window.scrollY;
+    const toY = scrollFor(step.el.getBoundingClientRect(), card.current.offsetHeight);
+    // Look ahead to the exact end position (right for sticky sections too), then come back before anything is painted.
+    jump(toY);
+    const to = here();
+    const from = shown.current;
+    let frame = 0;
+    let moving = false;
+
+    if (!from || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      put(to);
+    } else {
+      jump(fromY);
+      put(from);
+      moving = true;
+      const time = Math.min(650, 360 + Math.abs(toY - fromY) * 0.25);
+      let began = 0;
+      const tick = (now) => {
+        began ||= now;
+        const t = Math.min(1, (now - began) / time);
+        const e = ease(t);
+        jump(mix(fromY, toY, e));
+        put(Object.fromEntries(Object.keys(to).map((k) => [k, mix(from[k], to[k], e)])));
+        if (t < 1) frame = requestAnimationFrame(tick);
+        else {
+          moving = false;
+          put(here());
+        }
+      };
+      frame = requestAnimationFrame(tick);
+    }
+
+    // If the person scrolls or turns the phone, stay with the section.
+    const follow = () => {
+      if (!moving) put(here());
+    };
+    const interrupt = () => {
+      if (!moving) return;
+      cancelAnimationFrame(frame);
+      moving = false;
+      put(here());
+    };
+    window.addEventListener("scroll", follow, { passive: true });
+    window.addEventListener("resize", follow);
+    window.addEventListener("wheel", interrupt, { passive: true });
+    window.addEventListener("touchmove", interrupt, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
-      clearTimeout(settle);
-      window.removeEventListener("scroll", onMove);
-      window.removeEventListener("resize", onMove);
+      window.removeEventListener("scroll", follow);
+      window.removeEventListener("resize", follow);
+      window.removeEventListener("wheel", interrupt);
+      window.removeEventListener("touchmove", interrupt);
     };
-  }, [step, measure]);
-
-  useLayoutEffect(() => {
-    if (card.current) setCardH(card.current.offsetHeight);
-    card.current?.focus({ preventScroll: true });
-  }, [i, rect === null]);
+  }, [step]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -85,29 +155,9 @@ export default function Tour({ onClose }) {
 
   if (!steps.length) return null;
 
-  // Place the card below the highlight, above it, or pinned to the bottom of the screen.
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const width = Math.min(360, vw - 24);
-  let top = vh - cardH - 12;
-  let left = (vw - width) / 2;
-  if (rect) {
-    const below = rect.bottom + PAD + GAP;
-    const above = rect.top - PAD - GAP - cardH;
-    if (below + cardH <= vh - 12) top = below;
-    else if (above >= 12) top = above;
-    left = Math.min(Math.max(12, rect.left + rect.width / 2 - width / 2), vw - width - 12);
-  }
-
   return (
     <div className="tour" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      {rect && (
-        <div
-          className="tour-spot"
-          aria-hidden="true"
-          style={{ top: rect.top - PAD, left: rect.left - PAD, width: rect.width + PAD * 2, height: rect.height + PAD * 2 }}
-        />
-      )}
+      <div ref={spot} className="tour-spot" aria-hidden="true" />
       <div
         ref={card}
         className="tour-card"
@@ -116,7 +166,6 @@ export default function Tour({ onClose }) {
         aria-labelledby="tour-title"
         aria-describedby="tour-text"
         tabIndex={-1}
-        style={{ top, left, width }}
       >
         <p className="tour-count">
           {i + 1} of {steps.length}

@@ -104,7 +104,7 @@ function PlacePicker({ location, replay, onPick }) {
 export default function OpeningScreen({ header, location, replay, onPick, children }) {
   const { hours, status } = useForecast(location, replay);
   const clock = useNow();
-  // Demo replay opens on the saved morning, so it looks the same every time.
+  // The saved demo day opens on the saved morning, so it looks the same every time.
   const now = replay ? 7 * 60 : clock;
   const best = hours && cleanestAhead(hours, now);
 
@@ -169,7 +169,7 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
         </div>
         <p className="opening-source">
           {status === "live" && "Live CAMS forecast for this hour, not a street sensor."}
-          {replay && "Demo replay: a saved Delhi forecast for 19 December."}
+          {replay && "Saved Delhi forecast for 19 December."}
         </p>
       </div>
     </div>

@@ -12,8 +12,7 @@ export default function LocationStep({ form, update }) {
       <section className="step" aria-labelledby="step-where">
         <h2 id="step-where">Where and when</h2>
         <p className="note">
-          Demo replay is on. It uses a real Delhi forecast saved on 18 December 2026, for Saturday 19 December. Turn it off to
-          choose a place and day.
+          This is a saved demo day: a real Delhi forecast from 18 December 2026, for Saturday 19 December.
         </p>
       </section>
     );

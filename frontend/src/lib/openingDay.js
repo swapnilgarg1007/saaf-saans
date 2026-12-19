@@ -1,7 +1,7 @@
 import { istDate } from "./time.js";
 
 // Hourly PM2.5 for Delhi on 19 December 2026, from the saved forecast the backend replays
-// (backend/src/fixtures). Used for Demo replay.
+// (backend/src/fixtures). Used for the saved demo day (?demo).
 // tests/lib.test.js checks the two match.
 export const OPENING_DATE = "2026-12-19";
 export const OPENING_HOURS = [96.6, 91.3, 86.8, 83.4, 80.6, 79.4, 82.2, 90.8, 93.1, 88.0, 78.7, 67.8, 56.7, 47.8, 42.8, 40.7, 46.2, 62.6, 74.0, 78.5, 81.5, 84.1, 86.1, 85.2];

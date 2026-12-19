@@ -35,7 +35,7 @@ The air changes a lot within one day. On 19 December 2026 the forecast for Delhi
 2. Click **Try Meera's day**, then **Fill in the form**, then **Plan my day**.
 3. Press **Play for Papa** to hear it in Hindi, and **Send on WhatsApp** to share it.
 
-**Demo replay** (top right) uses a real Delhi forecast saved on 18 December 2026, so every visit gets the same day.
+Add [`?demo`](https://main.d2lukrq7qaq2tq.amplifyapp.com/?demo) to the address to use one real Delhi forecast saved on 18 December 2026, with the same numbers as the video.
 
 ## How it works
 

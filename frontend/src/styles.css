@@ -45,13 +45,6 @@ h2:focus { outline: none; }
 .header-tools { display: flex; align-items: center; gap: 1rem; }
 .badge-mock { border: 1.500px dashed var(--slate); border-radius: 4px; padding: 0.1rem 0.55rem; font-size: 0.9rem; font-weight: 600; }
 
-.switch { display: flex; align-items: center; gap: 0.55rem; cursor: pointer; min-height: 44px; position: relative; }
-.switch input { position: absolute; opacity: 0; inset: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
-.switch-track { width: 42px; height: 24px; border-radius: 12px; background: var(--slate); position: relative; }
-.switch-track::after { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 18px; border-radius: 50%; background: var(--clear); transition: transform 0.15s; }
-.switch input:checked + .switch-track { background: var(--night); }
-.switch input:checked + .switch-track::after { transform: translateX(18px); }
-.switch input:focus-visible + .switch-track { outline: 3px solid var(--night); outline-offset: 2px; }
 
 /* Controls */
 .button-main, .button-quiet, .button-remove, .chip { cursor: pointer; min-height: 44px; border-radius: 6px; }
@@ -126,28 +119,49 @@ button:disabled { opacity: 0.55; cursor: default; }
 .air-amber { --air: var(--amber); }
 .air-red { --air: var(--red); }
 
-/* The smog: one column per 3-hour block, as tall as the air is dirty */
-.timeline { margin-top: 1.3rem; background: var(--clear); border-radius: 10px; padding: 1.3rem 1.4rem 1rem; }
-.blocks { display: grid; grid-template-columns: repeat(8, 1fr); height: 190px; }
-.block { grid-row: 1; display: flex; flex-direction: column; justify-content: end; min-height: 0; }
-.block-value { text-align: center; font-size: 1.55rem; font-weight: 700; line-height: 1.15; flex: none; }
-/* 2rem is kept free above the tallest column for its number */
-.block-fill { flex: none; height: calc((100% - 2rem) * var(--share)); min-height: 4px; background: linear-gradient(to top, var(--air), color-mix(in srgb, var(--air) 42%, var(--clear))); }
-.runs { display: grid; grid-template-columns: repeat(8, 1fr); margin-top: 3px; }
-.run { border-top: 5px solid var(--air); padding: 0.15rem 0.1rem 0; margin-right: 2px; text-align: center; font-weight: 600; font-size: 0.97rem; line-height: 1.2; }
-.ticks { display: grid; grid-template-columns: repeat(8, 1fr); margin-top: 0.5rem; font-size: 0.88rem; color: var(--slate); }
-.lanes { margin-top: 0.3rem; background: repeating-linear-gradient(to right, #d5dfe5 0 1px, transparent 1px 12.500%); padding-bottom: 0.5rem; }
-.lane { padding-top: 0.75rem; }
-.lane-label { font-size: 0.97rem; line-height: 1.3; width: fit-content; background: var(--clear); padding-right: 0.5rem; }
-.lane-track { position: relative; height: 26px; margin-top: 0.25rem; }
-.lane-track span { position: absolute; top: 0; bottom: 0; min-width: 9px; border-radius: 4px; }
-.ghost { border: 2px dashed var(--slate); }
-.slot { background: var(--air); border: 2px solid var(--ink); }
-.slot-moved { animation: move 0.9s cubic-bezier(0.5, 0, 0.15, 1) 0.45s backwards; }
+/* The day: one smog shape, the strictest limit, and the plans below on the same clock */
+.timeline { margin-top: 1.3rem; background: var(--clear); border-radius: 14px; padding: 1.2rem 1.4rem 1rem; }
+.timeline-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.1rem 1.5rem; margin-bottom: 0.4rem; }
+.timeline-head h3 { font-size: 1.3rem; font-weight: 700; line-height: 1.2; }
+.timeline-head p { font-weight: 600; color: var(--slate); }
+.clock { --names: 9.6rem; position: relative; }
+.clock-row { position: relative; margin-left: var(--names); }
+.clock-back { position: absolute; inset: 0 0 0 var(--names); }
+.clock-back i { position: absolute; top: 2.4rem; bottom: 0; width: 1px; background: #dfe7ec; }
+.clock-clean { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--mist) 42%, transparent); border-radius: 8px; }
+.smog { position: relative; height: 180px; margin-top: 2.4rem; cursor: crosshair; touch-action: pan-y; }
+.smog svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.smog-value { position: absolute; transform: translate(-50%, calc(-100% - 7px)); font-size: 1.4rem; font-weight: 720; line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 0 3px var(--clear), 0 0 3px var(--clear), 0 0 5px var(--clear); }
+/* A value just under the limit line sits below the curve, clear of the line */
+.smog-value-under { text-shadow: none; transform: translate(-50%, 9px); }
+.limit { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--ink); pointer-events: none; }
+.limit span { position: absolute; right: calc(100% + 0.6rem); top: 0; transform: translateY(-50%); width: calc(var(--names) - 0.6rem); text-align: right; line-height: 1.15; font-size: 0.97rem; overflow-wrap: anywhere; }
+.limit b { font-weight: 720; }
+.smog-cursor { position: absolute; top: 0; bottom: 0; background: rgb(22 41 58 / 0.1); pointer-events: none; }
+.smog-tip { position: absolute; z-index: 2; top: 0; margin: 0 0 0 8px; background: var(--ink); color: #fff; border-radius: 8px; padding: 0.4rem 0.7rem; font-size: 0.97rem; line-height: 1.3; white-space: nowrap; pointer-events: none; }
+.smog-tip-left { transform: translateX(-100%); margin: 0 0 0 -8px; }
+.smog-tip b { display: block; }
+.runs { display: grid; grid-template-columns: repeat(8, 1fr); margin-top: 2px; }
+.run { border-top: 5px solid var(--air); padding: 0.2rem 0.1rem 0; margin-right: 2px; text-align: center; font-weight: 600; font-size: 0.97rem; line-height: 1.2; }
+.ticks { display: grid; grid-template-columns: repeat(8, 1fr); margin-top: 0.35rem; font-size: 0.88rem; color: var(--slate); }
+.ticks span { padding-left: 4px; }
+.lanes { position: relative; margin-top: 0.5rem; padding-bottom: 0.6rem; }
+.lane { display: grid; grid-template-columns: var(--names) minmax(0, 1fr); align-items: center; min-height: 52px; border-top: 1px solid #dfe7ec; }
+.lane-name { line-height: 1.2; padding-right: 0.7rem; overflow-wrap: anywhere; }
+.lane-name span:not(.sr-only) { display: block; color: var(--slate); font-size: 0.94rem; }
+.lane-track { position: relative; height: 30px; }
+.lane-track > span { position: absolute; top: 0; bottom: 0; min-width: 12px; border-radius: 8px; }
+.ghost { border: 2px dashed #71889a; background: var(--clear); }
+.slot { background: var(--air); box-shadow: 0 0 0 2px var(--clear), 0 0 0 4px var(--ink); }
+.slot-moved { animation: move 1.1s cubic-bezier(0.5, 0, 0.15, 1) 0.5s backwards; }
 @keyframes move { from { left: var(--from); } }
-.lane-track .arrow { min-width: 0; border-radius: 0; animation: draw 0.9s cubic-bezier(0.5, 0, 0.15, 1) 0.45s backwards; }
-.arrow::before { content: ""; position: absolute; left: 5px; right: 6px; top: 12px; border-top: 2px solid var(--ink); }
-.arrow::after { content: ""; position: absolute; right: 6px; top: 8.500px; width: 9px; height: 9px; border: solid var(--ink); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.lane-time { position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 1.02rem; line-height: 1; }
+s.lane-time { color: var(--slate); }
+.lane-time-new { animation: appear 0.3s ease-out 1.5s backwards; }
+@keyframes appear { from { opacity: 0; } }
+.lane-track > .arrow { min-width: 0; border-radius: 0; animation: draw 1.1s cubic-bezier(0.5, 0, 0.15, 1) 0.5s backwards; }
+.arrow::before { content: ""; position: absolute; left: 6px; right: 11px; top: 13.5px; height: 3px; border-radius: 2px; background: linear-gradient(to right, rgb(22 41 58 / 0.12), var(--ink)); }
+.arrow::after { content: ""; position: absolute; right: 10px; top: 10px; width: 10px; height: 10px; border: solid var(--ink); border-width: 3px 3px 0 0; border-radius: 1px; transform: rotate(45deg); }
 .arrow-back { transform: scaleX(-1); }
 @keyframes draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 .timeline-key { margin-top: 0.5rem; font-size: 0.9rem; color: var(--slate); }
@@ -191,12 +205,8 @@ details b { min-width: 11.500rem; font-weight: 600; }
   .intro .button-quiet, .button-plan { width: 100%; }
   .step { padding: 1rem; }
   .results-head { flex-direction: column; align-items: start; }
-  .timeline { padding: 1rem 0.6rem 0.8rem; }
-  .blocks { height: 150px; }
-  .block-value { font-size: 1.2rem; }
   .ticks { font-size: 0.75rem; font-stretch: 78%; }
   .run { font-size: 0.88rem; }
-  .run-short { font-stretch: 75%; font-size: 0.72rem; }
   .times { font-size: 1.7rem; }
   .reason { font-size: 1.15rem; }
   details b { min-width: 100%; }
@@ -220,10 +230,7 @@ details b { min-width: 11.500rem; font-weight: 600; }
 .opening-screen .brand { color: #fff; }
 .opening-screen .brand h1 { font-size: 1.6rem; }
 .opening-screen .button-help, .opening-screen .badge-mock { color: #fff; border-color: #fff; }
-.opening-screen .header .switch-track { background: rgb(22 41 58 / 0.5); box-shadow: 0 0 0 1.5px #fff; }
-.opening-screen .switch input:checked + .switch-track { background: #fff; }
-.opening-screen .switch input:checked + .switch-track::after { background: var(--night); }
-.opening-screen .header :focus-visible, .opening-screen .switch input:focus-visible + .switch-track { outline-color: #fff; }
+.opening-screen .header :focus-visible { outline-color: #fff; }
 
 .opening-main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.5rem 3rem; align-items: start; }
 .opening-left { max-width: 660px; padding-top: clamp(0.5rem, 4vh, 3rem); }
@@ -414,17 +421,15 @@ a.button-main:hover { background: var(--ink); }
 .button-help:not(:disabled):hover span { background: var(--night); color: #fff; }
 .opening-screen .button-help span { border-color: #fff; }
 .tour { position: fixed; inset: 0; z-index: 50; }
-.tour-spot { position: fixed; border-radius: 14px; box-shadow: 0 0 0 100vmax rgba(22, 41, 58, 0.55); outline: 3px solid #fff; pointer-events: none; transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease; }
-.tour-card { position: fixed; background: var(--clear); color: var(--ink); border-radius: 14px; padding: 1rem 1.1rem 0.9rem; box-shadow: 0 10px 30px rgba(22, 41, 58, 0.28); transition: top 0.25s ease, left 0.25s ease; }
-.tour-card:focus { outline: none; }
-.tour-card:focus-visible { outline: 3px solid var(--night); outline-offset: 2px; }
+.tour-spot { position: fixed; top: 0; left: 0; border-radius: 14px; box-shadow: 0 0 0 200vmax rgba(22, 41, 58, 0.55); outline: 3px solid #fff; pointer-events: none; will-change: transform; }
+.tour-card { position: fixed; top: 0; left: 0; width: min(360px, 100vw - 24px); background: var(--clear); color: var(--ink); border-radius: 14px; padding: 1rem 1.1rem 0.9rem; box-shadow: 0 10px 30px rgba(22, 41, 58, 0.28); will-change: transform; }
+.tour-card:focus, .tour-card:focus-visible { outline: none; }
 .tour-card h2 { font-size: 1.2rem; margin: 0 0 0.3rem; color: var(--night); }
 .tour-card p { margin: 0 0 0.8rem; line-height: 1.45; }
 .tour-count { font-size: 0.85rem; color: var(--slate); margin-bottom: 0.2rem !important; }
 .tour-actions { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .tour-nav { display: flex; gap: 0.5rem; }
 .tour-nav .button-main, .tour-nav .button-quiet { min-height: 40px; padding: 0.3rem 1.1rem; }
-@media (prefers-reduced-motion: reduce) { .tour-spot, .tour-card { transition: none; } }
 @media (max-width: 560px) { .button-help { padding: 0 0.2rem; } }
 
 /* Category names under the timeline: short forms on narrow phones */
@@ -433,7 +438,7 @@ a.button-main:hover { background: var(--ink); }
 @media (max-width: 420px) {
   .run-full { display: none; }
   .run-abbr { display: inline; }
-  .run, .run-short { font-size: 0.74rem; font-stretch: normal; }
+  .run { font-size: 0.74rem; font-stretch: 78%; }
 }
 
 /* Voice input */
@@ -473,4 +478,30 @@ a.button-main:hover { background: var(--ink); }
 @media (max-width: 560px) {
   .plan-form .field:has(input[type="time"]) { grid-column: span 3; }
   .plan-form .field:has(input[type="time"][id^="usual-"]) { grid-column: 1 / -1; }
+}
+
+/* Each plan: play it, in Hindi or English */
+.voice-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.7rem; margin-top: 0.3rem; }
+.voice-row .voice { display: contents; }
+.voice-row .caption { order: 1; flex: 1 0 100%; margin-top: 0.2rem; }
+.segmented-light { border-color: var(--night); }
+.segmented-light span { min-height: 41px; padding: 0.45rem 0.8rem; }
+.segmented-light input:checked + span { background: var(--night); color: #fff; }
+.segmented-light input:focus-visible + span { outline-color: var(--night); outline-offset: -5px; box-shadow: inset 0 0 0 2px #fff; }
+
+/* Phones: plan names go above their lane, and the limit label sits on its line */
+@media (max-width: 640px) {
+  .timeline { padding: 1rem 0.7rem 0.8rem; }
+  .clock { --names: 0rem; }
+  .smog { height: 150px; }
+  .smog-value { font-size: 1.08rem; }
+  .limit span { right: auto; left: 4px; top: -1px; width: auto; text-align: left; background: var(--clear); border-radius: 5px; padding: 0.12rem 0.4rem; font-size: 0.88rem; white-space: nowrap; }
+  .ticks span { padding-left: 2px; }
+  .lane { display: block; padding: 0.5rem 0 0.65rem; }
+  .lane-name { margin-bottom: 0.35rem; }
+  .lane-name span:not(.sr-only) { display: inline; }
+  .lane-track { height: 26px; }
+  .arrow::before { top: 11.5px; }
+  .arrow::after { top: 8px; }
+  .lane-time { font-size: 0.94rem; }
 }

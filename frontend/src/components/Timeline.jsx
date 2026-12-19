@@ -1,12 +1,14 @@
+import { useState } from "react";
+import { cleanestStretch, smoothPath } from "../lib/dayCurve.js";
+import { strictestLimit } from "../lib/limits.js";
 import { categoryRuns } from "../lib/summary.js";
+import { formatTime, toMinutes } from "../lib/time.js";
 
 // Shorter CPCB names for narrow phones, where the full names collide.
 const SHORT = { Satisfactory: "Satisf.", Moderate: "Mod.", "Very Poor": "V. poor" };
-import { formatTime, toMinutes } from "../lib/time.js";
-
-const pct = (minutes) => `${(minutes / 1440) * 100}%`;
-const PLACED = { kept: "kept", moved: "moved", mask: "wear an N95" };
+const DAY = 1440;
 const TICKS = [0, 3, 6, 9, 12, 15, 18, 21];
+const pct = (minutes) => `${(minutes / DAY) * 100}%`;
 
 function Lane({ plan }) {
   const start = toMinutes(plan.suggested_start);
@@ -14,76 +16,182 @@ function Lane({ plan }) {
   const original = plan.original_start ? toMinutes(plan.original_start) : null;
   const indoors = plan.status === "indoor_swap";
   const moved = plan.status === "moved" && original !== null && original !== start;
-  const forward = original < start;
-  const arrowFrom = forward ? original + length : start + length;
-  const arrowTo = forward ? start : original;
+  const later = original < start;
+  const from = later ? original + length : start + length;
+  const to = later ? start : original;
+  const now = indoors
+    ? "Indoors instead"
+    : `${formatTime(plan.suggested_start)}${plan.status === "kept" ? ", kept" : plan.status === "mask" ? ", with an N95" : ""}`;
+  // Time labels sit on the outer side of each end, so the arrow between them stays clear.
+  const side = (minutes, outerRight) => (outerRight && minutes + length < DAY - 270 ? "right" : outerRight ? "left" : minutes > 230 ? "left" : "none");
+  const oldSide = original === null ? "none" : side(original, !later);
+  const newSide = moved ? side(start, later) : side(start, true);
+  // Too close to midnight for a label outside: it goes inside, and the arrow stops short of it.
+  const crowded = moved && (later ? newSide : oldSide) === "left";
+  const tag = (minutes, where) => (where === "left" ? { right: `calc(${pct(DAY - minutes)} + 10px)` } : { left: `calc(${pct(minutes + length)} + 10px)` });
 
   return (
     <li className="lane">
-      <p className="lane-label">
-        <b>{plan.activity}</b>{" "}
-        {indoors ? (
-          "do it indoors"
-        ) : moved ? (
-          <>
-            <s>{formatTime(plan.original_start)}</s> to {formatTime(plan.suggested_start)}
-          </>
-        ) : (
-          `${formatTime(plan.suggested_start)}, ${PLACED[plan.status]}`
-        )}
+      <p className="lane-name">
+        <b>{plan.activity}</b> <span>{plan.people.join(", ")}</span>
+        <span className="sr-only">
+          : {moved ? `moved from ${formatTime(plan.original_start)} to ` : ""}
+          {now}
+        </span>
       </p>
       <div className="lane-track" aria-hidden="true">
-        {(moved || indoors) && original !== null && <span className="ghost" style={{ left: pct(original), width: pct(length) }} />}
-        {moved && arrowTo > arrowFrom && (
-          <span className={`arrow ${forward ? "" : "arrow-back"}`} style={{ left: pct(arrowFrom), width: pct(arrowTo - arrowFrom) }} />
+        {(moved || indoors) && original !== null && (
+          <>
+            <span className="ghost" style={{ left: pct(original), width: pct(length) }} />
+            {(indoors || oldSide !== "none") && (
+              <s className="lane-time" style={tag(original, indoors ? "left" : oldSide)}>
+                {formatTime(plan.original_start)}
+              </s>
+            )}
+          </>
         )}
-        {!indoors && (
-          <span
-            className={`slot air-${plan.color} ${moved ? "slot-moved" : ""}`}
-            style={{ left: pct(start), width: pct(length), "--from": pct(moved ? original : start) }}
-          />
+        {moved && to > from && <span className={`arrow ${later ? "" : "arrow-back"}`} style={{ left: pct(from), width: `calc(${pct(to - from)} - ${crowded ? 68 : 0}px)` }} />}
+        {indoors ? (
+          <b className="lane-time" style={original === null ? { left: 0 } : tag(original, "right")}>
+            {now}
+          </b>
+        ) : (
+          <>
+            <span
+              className={`slot air-${plan.color} ${moved ? "slot-moved" : ""}`}
+              style={{ left: pct(start), width: pct(length), "--from": pct(moved ? original : start) }}
+            />
+            <b className={`lane-time ${moved ? "lane-time-new" : ""}`} style={tag(start, newSide === "none" ? "right" : newSide)}>
+              {now}
+            </b>
+          </>
         )}
       </div>
     </li>
   );
 }
 
-export default function Timeline({ timeline, plans }) {
-  const peak = Math.max(60, ...timeline.map((b) => b.pm2_5));
-  const placed = plans.filter((p) => !p.error);
+/** The day's smog as one shape, the strictest limit across it, and each plan moving under that line. */
+export default function Timeline({ timeline, plans, request }) {
+  const [hover, setHover] = useState(null); // index of the block under the pointer
+  const strict = strictestLimit(request, plans);
+  const top = Math.max(60, (strict?.limit || 0) * 1.08, ...timeline.map((b) => b.pm2_5));
+  const y = (pm) => 100 - (pm / top) * 100;
+  const mid = (b) => (toMinutes(b.start) + toMinutes(b.end)) / 2;
+  const points = timeline.map((b) => [mid(b), y(b.pm2_5)]);
+  const line = smoothPath([[toMinutes(timeline[0].start), points[0][1]], ...points, [toMinutes(timeline.at(-1).end), points.at(-1)[1]]]);
+  const x0 = toMinutes(timeline[0].start);
+  const x1 = toMinutes(timeline.at(-1).end);
+  const clean = cleanestStretch(timeline);
+  const runs = categoryRuns(timeline);
+  // Each category keeps its own colour, with a short blend where one meets the next.
+  const stops = runs.flatMap((r) => {
+    const a = toMinutes(r.start);
+    return [
+      [Math.max(x0, a + (a > x0 ? 25 : 0)), r.color],
+      [Math.min(x1, a + r.span * 180 - 25), r.color],
+    ];
+  });
+  const point = (e) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const minutes = ((e.clientX - box.left) / box.width) * DAY;
+    const i = timeline.findIndex((b) => minutes >= toMinutes(b.start) && minutes < toMinutes(b.end));
+    setHover(i < 0 ? null : i);
+  };
+  const over = hover === null ? null : timeline[hover];
 
   return (
-    <div className="timeline">
-      <ol className="blocks">
-        {timeline.map((b) => (
-          <li key={b.start} className={`block air-${b.color}`} style={{ gridColumn: toMinutes(b.start) / 180 + 1 }}>
-            <span className="sr-only">
-              {formatTime(b.start)} to {formatTime(b.end)}: {b.category}, PM2.5
-            </span>
-            <span className="block-value">{Math.round(b.pm2_5)}</span>
-            <span className="block-fill" style={{ "--share": b.pm2_5 / peak }} aria-hidden="true" />
-          </li>
-        ))}
-      </ol>
-      <div className="runs" aria-hidden="true">
-        {categoryRuns(timeline).map((r) => (
-          <span key={r.start} className={`run air-${r.color} ${r.span === 1 ? "run-short" : ""}`} style={{ gridColumn: `${toMinutes(r.start) / 180 + 1} / span ${r.span}` }}>
-            <span className="run-full">{r.category}</span>
-            <span className="run-abbr">{SHORT[r.category] || r.category}</span>
-          </span>
-        ))}
+    <section className="timeline" aria-labelledby="timeline-title">
+      <div className="timeline-head">
+        <h3 id="timeline-title">The day's smog, and where your plans went</h3>
+        <p>
+          Cleanest from {formatTime(clean.start)} to {formatTime(clean.end)}
+        </p>
       </div>
-      <div className="ticks" aria-hidden="true">
-        {TICKS.map((h) => (
-          <span key={h}>{formatTime(`${h}:00`)}</span>
-        ))}
+
+      <div className="clock">
+        <div className="clock-back" aria-hidden="true">
+          <span className="clock-clean" style={{ left: pct(toMinutes(clean.start)), width: pct(toMinutes(clean.end) - toMinutes(clean.start)) }} />
+          {TICKS.slice(1).map((h) => (
+            <i key={h} style={{ left: pct(h * 60) }} />
+          ))}
+        </div>
+
+        <div className="clock-row">
+          <div className="smog" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setHover(null)}>
+            <svg viewBox={`0 0 ${DAY} 100`} preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="smog-air" gradientUnits="userSpaceOnUse" x1={x0} x2={x1} y1="0" y2="0">
+                  {stops.map(([at, color], i) => (
+                    <stop key={i} offset={(at - x0) / (x1 - x0)} style={{ stopColor: `var(--${color})` }} />
+                  ))}
+                </linearGradient>
+                <linearGradient id="smog-fade" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0" stopColor="#fff" stopOpacity="0.85" />
+                  <stop offset="1" stopColor="#fff" stopOpacity="0.22" />
+                </linearGradient>
+                <mask id="smog-mask" maskUnits="userSpaceOnUse" x="0" y="0" width={DAY} height="100">
+                  <rect width={DAY} height="100" fill="url(#smog-fade)" />
+                </mask>
+              </defs>
+              <g mask="url(#smog-mask)">
+                <path d={`${line} L${x1},100 L${x0},100 Z`} fill="url(#smog-air)" />
+              </g>
+              <path d={line} fill="none" stroke="url(#smog-air)" strokeWidth="4" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            </svg>
+            {over && <span className="smog-cursor" style={{ left: pct(toMinutes(over.start)), width: pct(toMinutes(over.end) - toMinutes(over.start)) }} aria-hidden="true" />}
+            {strict && (
+              <div className="limit" style={{ top: `${y(strict.limit)}%` }} aria-hidden="true">
+                <span>
+                  {strict.name} limit <b>{strict.limit}</b>
+                </span>
+              </div>
+            )}
+            <ol>
+              {timeline.map((b) => (
+                <li key={b.start} className={`smog-value ${strict && b.pm2_5 < strict.limit && y(b.pm2_5) - y(strict.limit) < 22 ? "smog-value-under" : ""}`} style={{ left: pct(mid(b)), top: `${y(b.pm2_5)}%` }}>
+                  <span className="sr-only">
+                    {formatTime(b.start)} to {formatTime(b.end)}: {b.category}, PM2.5
+                  </span>
+                  {Math.round(b.pm2_5)}
+                </li>
+              ))}
+            </ol>
+            {over && (
+              <p className={`smog-tip ${hover > timeline.length / 2 ? "smog-tip-left" : ""}`} style={{ left: pct(hover > timeline.length / 2 ? toMinutes(over.start) : toMinutes(over.end)) }} aria-hidden="true">
+                <b>
+                  {formatTime(over.start)} to {formatTime(over.end)}
+                </b>
+                <span className={`dot air-${over.color}`} />
+                {over.category}, {Math.round(over.pm2_5)} µg/m³
+              </p>
+            )}
+          </div>
+          {strict && <p className="sr-only">{`${strict.name} limit is ${strict.limit}.`}</p>}
+          <div className="runs" aria-hidden="true">
+            {runs.map((r) => (
+              <span key={r.start} className={`run air-${r.color}`} style={{ gridColumn: `${toMinutes(r.start) / 180 + 1} / span ${r.span}` }}>
+                <span className="run-full">{r.category}</span>
+                <span className="run-abbr">{SHORT[r.category] || r.category}</span>
+              </span>
+            ))}
+          </div>
+          <div className="ticks" aria-hidden="true">
+            {TICKS.map((h) => (
+              <span key={h}>{formatTime(`${h}:00`)}</span>
+            ))}
+          </div>
+        </div>
+
+        <ul className="lanes">
+          {plans
+            .filter((p) => !p.error)
+            .map((p) => (
+              <Lane key={p.id} plan={p} />
+            ))}
+        </ul>
       </div>
-      <ul className="lanes">
-        {placed.map((p) => (
-          <Lane key={p.id} plan={p} />
-        ))}
-      </ul>
-      <p className="timeline-key">Taller means dirtier. Numbers are PM2.5 in µg/m³, averaged over 3 hours.</p>
-    </div>
+      <p className="timeline-key">Higher means dirtier. Numbers are PM2.5 in µg/m³, averaged over 3 hours. The shaded hours are the cleanest.</p>
+    </section>
   );
 }

@@ -4,6 +4,7 @@ import { smogAvoided, smogAvoidedLine, summarise } from "../lib/summary.js";
 import { stationNote } from "../lib/station.js";
 import { formatDate } from "../lib/time.js";
 import AskChat from "./AskChat.jsx";
+import LanguagePick from "./LanguagePick.jsx";
 import PlanCard from "./PlanCard.jsx";
 import ShareBar from "./ShareBar.jsx";
 import Timeline from "./Timeline.jsx";
@@ -13,7 +14,7 @@ import VoiceButton from "./VoiceButton.jsx";
 function forecastNotice(request, result) {
   const day = formatDate(result.date);
   if (IS_MOCK) return "Mock data: this is always the saved result for Meera's family in Delhi. Your own entries aren't used.";
-  if (request.replay) return `Demo replay: a real Delhi forecast saved on 18 December 2026, for ${day}.`;
+  if (request.replay) return `Saved demo day: a real Delhi forecast saved on 18 December 2026, for ${day}.`;
   if (result.source.includes("saved forecast")) {
     const place = request.location?.name || "";
     const elsewhere = place && !/^delhi$/i.test(place.trim()) ? `, not ${place}` : "";
@@ -82,17 +83,7 @@ export default function Results({ request, result, onEdit, shared = false, expir
             <h3>Hear the plan</h3>
             <p>For family members who'd rather listen than read. Spoken by Amazon Polly.</p>
           </div>
-          <div className="segmented" role="radiogroup" aria-label="Voice language">
-            {[
-              ["hi", "हिंदी"],
-              ["en", "English"],
-            ].map(([value, label]) => (
-              <label key={value}>
-                <input type="radio" name="voice-lang" value={value} checked={lang === value} onChange={() => setLang(value)} />
-                <span lang={value}>{label}</span>
-              </label>
-            ))}
-          </div>
+          <LanguagePick name="voice-lang" lang={lang} onChange={setLang} />
           <VoiceButton plans={scored} lang={lang} date={result.date} label="Play for the whole family" className="voice-family" />
         </div>
       )}
@@ -107,12 +98,12 @@ export default function Results({ request, result, onEdit, shared = false, expir
           {stationNote(result.station)}
         </p>
       )}
-      <Timeline timeline={result.timeline} plans={result.plans} />
+      <Timeline timeline={result.timeline} plans={result.plans} request={request} />
       <div className="results-body">
         <section aria-label="Your plans">
           <ul className="cards">
             {result.plans.map((p) => (
-              <PlanCard key={p.id} plan={p} activity={names[p.id] || "Plan"} plans={scored} lang={lang} date={result.date} />
+              <PlanCard key={p.id} plan={p} activity={names[p.id] || "Plan"} plans={scored} lang={lang} onLang={setLang} date={result.date} />
             ))}
           </ul>
           <p className="note">
