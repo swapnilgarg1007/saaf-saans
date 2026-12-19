@@ -16,7 +16,7 @@ Built for Winter Hacks 2026 (WeMakeDevs × AWS) by team **Frostbyte**: Swapnil G
 
 Every winter, cold, still air traps smog close to the ground across Delhi-NCR and North India. The worst hours are early morning. That's exactly when elders walk, children play sport and parents ride to work.
 
-The air changes a lot within one day. On 19 December 2026 the forecast for Delhi was **PM2.5 91 µg/m³ at 7 AM and 41 at 3 PM**: less than half. Moving a walk by a few hours means breathing much cleaner air. Air-quality apps show the current number, though, and most families can't turn an hourly forecast into a plan. The people who need cleaner air most, children, elders and anyone with asthma or a heart condition, get the least help.
+The air changes a lot within one day. In the forecast issued on 18 December 2026, Delhi's PM2.5 for the next day was **91 µg/m³ at 7 AM and 41 at 3 PM**: less than half. Moving a walk by a few hours means breathing much cleaner air. Air-quality apps show the current number, though, and most families can't turn an hourly forecast into a plan. The people who need cleaner air most, children, elders and anyone with asthma or a heart condition, get the least help.
 
 ## What Saaf Saans does
 
@@ -110,7 +110,7 @@ Each of these has a test. There are 94 backend tests in `backend/tests` and 19 f
 
 We compared the app with official readings for Delhi on 19 December 2026:
 
-- **The daily level matches.** CPCB's city AQI at 7 AM was 231 ("Poor"). India's AQI is a 24-hour average, and 231 means PM2.5 of roughly 100 µg/m³. The model the app uses said 111 for 7 AM.
+- **The daily level matches.** CPCB's city AQI at 7 AM was 231 ("Poor"). India's AQI is a 24-hour average, and 231 means PM2.5 of roughly 100 µg/m³. The model's updated run on the morning of 19 December said 111 for 7 AM. (The 91 quoted at the top is from the forecast issued a day earlier; forecasts are refreshed as new data comes in, so the number for a given hour can change between runs.)
 - **Morning peaks are higher than the model.** Individual stations read well above 200 µg/m³ at dawn. A 45 km model smooths out local peaks, which is why Saaf Saans checks the nearest station and raises the next hours when the station reads higher, and shows the measured reading on the opening screen.
 - **The plan's advice holds either way.** What matters for a plan is *which hours are cleaner*. Calm, cold mornings trap smog and the afternoon sun clears it, and the model gets that shape right. Moving a walk from 7 AM to 3 PM cuts exposure even when the exact numbers are off.
 
