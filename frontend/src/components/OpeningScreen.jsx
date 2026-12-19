@@ -127,7 +127,8 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
 
   const span = hours ? Math.max(0, Math.min(24 * 60, (hours.length - 1) * 60 - now)) : 0;
   const bestAhead = best ? best.minutes - now : null;
-  const showAhead = pinned && bestAhead != null;
+  // Away from now (by the button or the slider), the button brings you back.
+  const showAhead = pinned || at >= 1;
   const minutes = now + at;
   const pm = hours ? pmAt(hours, minutes) : null;
   const shown = pm == null ? null : Math.round(pm);
@@ -140,7 +141,7 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
 
   const toggle = () => {
     setPinned(!showAhead);
-    glide(showAhead ? 0 : bestAhead, 2600);
+    glide(showAhead ? 0 : bestAhead, showAhead ? 1200 : 2600);
   };
 
   return (
@@ -177,7 +178,7 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
               </>
             )}
             {hours &&
-              (best ? (
+              (best || showAhead ? (
                 <button type="button" className="reading-best" onClick={toggle}>
                   {showAhead
                     ? replay ? "Back to 7 AM" : "Back to now"
