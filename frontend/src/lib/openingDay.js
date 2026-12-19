@@ -10,12 +10,16 @@ const API = "https://air-quality-api.open-meteo.com/v1/air-quality";
 
 /** Today and tomorrow, hour by hour, for one place: 48 numbers (or null), starting at midnight India time. */
 export async function fetchHours({ lat, lon }, signal) {
-  const query = new URLSearchParams({ latitude: lat, longitude: lon, hourly: "pm2_5", timezone: "Asia/Kolkata", forecast_days: 2 });
+  // A day either side, so the hours still line up just after midnight, whichever day the API starts on.
+  const query = new URLSearchParams({ latitude: lat, longitude: lon, hourly: "pm2_5", timezone: "Asia/Kolkata", past_days: 1, forecast_days: 3 });
   const response = await fetch(`${API}?${query}`, { signal });
   if (!response.ok) throw new Error(`Forecast ${response.status}`);
   const { hourly } = await response.json();
-  if (!hourly?.time?.[0]?.startsWith(istDate(0))) throw new Error("Forecast is for another day");
-  return hourly.pm2_5;
+  const start = (hourly?.time || []).indexOf(`${istDate(0)}T00:00`);
+  if (start < 0) throw new Error("Forecast is for another day");
+  const hours = hourly.pm2_5.slice(start, start + 48);
+  if (!hours.some((v) => v != null)) throw new Error("Forecast is empty");
+  return hours;
 }
 
 /** PM2.5 at any minute since the first midnight, blended between hours. Null if there's no forecast. */

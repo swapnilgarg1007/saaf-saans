@@ -37,15 +37,26 @@ function useForecast(location, replay) {
   useEffect(() => {
     if (replay) return undefined;
     const control = new AbortController();
+    let retry = null;
+    let tries = 0;
     const load = () =>
       fetchHours({ lat, lon }, control.signal)
-        .then((hours) => setState({ key, hours }))
-        .catch(() => !control.signal.aborted && setState((s) => (s.key === key && s.hours ? s : { key, hours: null })));
+        .then((hours) => {
+          tries = 0;
+          setState({ key, hours });
+        })
+        .catch(() => {
+          if (control.signal.aborted) return;
+          setState((s) => (s.key === key && s.hours ? s : { key, hours: null }));
+          // A blip shouldn't hide the forecast until the next refresh: try again soon, a few times.
+          if (tries < 3) retry = setTimeout(load, 4000 * 2 ** tries++);
+        });
     load();
     const timer = setInterval(load, REFRESH_MS);
     return () => {
       control.abort();
       clearInterval(timer);
+      clearTimeout(retry);
     };
   }, [key, lat, lon, replay]);
   if (replay) return { hours: OPENING_HOURS, status: "saved" };
