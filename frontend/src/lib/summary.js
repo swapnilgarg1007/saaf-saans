@@ -79,3 +79,56 @@ export function airCategory(pm) {
   if (pm <= 250) return "Very Poor";
   return "Severe";
 }
+
+const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+/**
+ * Smog avoided by the moved plans: exposure = PM2.5 (µg/m³) × hours outdoors, before and after.
+ * Returns null when nothing moved to cleaner air.
+ */
+export function smogAvoided(plans) {
+  const moved = plans.filter(
+    (p) => !p.error && p.status === "moved" && p.original_avg_pm2_5 > p.avg_pm2_5 && p.suggested_start && p.suggested_end,
+  );
+  if (!moved.length) return null;
+  let before = 0;
+  let after = 0;
+  const people = new Map();
+  for (const p of moved) {
+    const hours = (minutes(p.suggested_end) - minutes(p.suggested_start)) / 60;
+    if (!(hours > 0)) continue;
+    const b = p.original_avg_pm2_5 * hours;
+    const a = p.avg_pm2_5 * hours;
+    before += b;
+    after += a;
+    for (const name of p.people || []) {
+      const x = people.get(name) || { name, before: 0, after: 0 };
+      x.before += b;
+      x.after += a;
+      people.set(name, x);
+    }
+  }
+  if (!(before > after)) return null;
+  return {
+    before: Math.round(before),
+    after: Math.round(after),
+    avoided: Math.round(before - after),
+    pct: Math.round((100 * (before - after)) / before),
+    people: [...people.values()].map((x) => ({ ...x, pct: Math.round((100 * (x.before - x.after)) / x.before) })),
+  };
+}
+
+const listNames = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+/** "Papa breathes 55% less smog; Aarav 52% less." ("you" for Me.) */
+export function smogAvoidedLine(s) {
+  if (!s) return "";
+  const named = s.people.map((x) => ({ ...x, name: x.name.toLowerCase() === "me" ? "You" : x.name }));
+  if (named.length === 1) {
+    const [x] = named;
+    return `${x.name} ${x.name === "You" ? "breathe" : "breathes"} ${x.pct}% less smog during the moved plans.`;
+  }
+  const [first, ...rest] = named;
+  const verb = first.name === "You" ? "breathe" : "breathes";
+  return `${first.name} ${verb} ${first.pct}% less smog, ${listNames(rest.map((x) => `${x.name} ${x.pct}% less`))}, during the moved plans.`;
+}

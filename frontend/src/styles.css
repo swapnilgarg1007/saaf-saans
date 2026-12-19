@@ -456,3 +456,13 @@ a.button-main:hover { background: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .button-mic.is-on::after { transition: none; transform: none; } }
 
 .notice-station { border-left-color: var(--good, #3f9468); }
+
+/* Smog avoided */
+.avoided { margin-top: 1rem; display: flex; align-items: center; gap: 0.4rem 1.4rem; flex-wrap: wrap; background: var(--clear); border-radius: 10px; padding: 0.9rem 1.2rem; }
+.avoided-num { font-size: 2rem; font-weight: 750; line-height: 1; white-space: nowrap; margin: 0; }
+.avoided-from { color: var(--bad, #bf4632); }
+.avoided-to { color: var(--good, #3f9468); }
+.avoided-unit { font-size: 1rem; font-weight: 600; color: var(--slate); }
+.avoided > div { flex: 1 1 18rem; }
+.avoided-head { font-weight: 700; color: var(--night); margin: 0 0 0.15rem; }
+.avoided .note { margin: 0; }

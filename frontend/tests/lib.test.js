@@ -99,3 +99,19 @@ test("the station note says where the check came from and how much it applies", 
   assert.match(stationNote({ ...st, name: "Anand Vihar", applies_to_plan_day: false }), /Anand Vihar \(CPCB\).*only nudges tomorrow/);
   assert.equal(stationNote(null), "");
 });
+
+test("smog avoided adds up exposure (PM2.5 × hours) for moved plans", async () => {
+  const { smogAvoided, smogAvoidedLine } = await import("../src/lib/summary.js");
+  const plans = [
+    { status: "moved", original_avg_pm2_5: 91, avg_pm2_5: 41, suggested_start: "15:00", suggested_end: "15:45", people: ["Papa"] },
+    { status: "moved", original_avg_pm2_5: 88, avg_pm2_5: 42, suggested_start: "15:00", suggested_end: "16:30", people: ["Aarav"] },
+    { status: "kept", original_avg_pm2_5: 88, avg_pm2_5: 88, suggested_start: "09:00", suggested_end: "09:40", people: ["Meera"] },
+  ];
+  const s = smogAvoided(plans);
+  assert.equal(s.before, Math.round(91 * 0.75 + 88 * 1.5));
+  assert.equal(s.after, Math.round(41 * 0.75 + 42 * 1.5));
+  assert.equal(s.people.length, 2);
+  assert.equal(smogAvoidedLine(s), "Papa breathes 55% less smog, Aarav 52% less, during the moved plans.");
+  assert.equal(smogAvoidedLine(smogAvoided([{ ...plans[0], people: ["Me"] }])), "You breathe 55% less smog during the moved plans.");
+  assert.equal(smogAvoided([plans[2]]), null);
+});

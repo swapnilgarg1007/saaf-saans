@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { IS_MOCK } from "../api.js";
-import { summarise } from "../lib/summary.js";
+import { smogAvoided, smogAvoidedLine, summarise } from "../lib/summary.js";
 import { stationNote } from "../lib/station.js";
 import { formatDate } from "../lib/time.js";
 import AskChat from "./AskChat.jsx";
@@ -35,6 +35,7 @@ export default function Results({ request, result, onEdit, shared = false, expir
   const scored = result.plans.filter((p) => !p.error);
   const names = Object.fromEntries(request.plans.map((p) => [p.id, p.activity]));
   const byAgent = result.plans.some((p) => p.reason_source === "agent");
+  const avoided = smogAvoided(result.plans);
 
   return (
     <main className="results">
@@ -51,6 +52,24 @@ export default function Results({ request, result, onEdit, shared = false, expir
           {shared ? "Plan your own day" : "Edit plans"}
         </button>
       </div>
+      {avoided && (
+        <section className="avoided" aria-label="Smog avoided">
+          <p className="avoided-num">
+            <span className="avoided-from">{avoided.before}</span>
+            <span aria-hidden="true"> → </span>
+            <span className="avoided-to">{avoided.after}</span>
+            <span className="avoided-unit"> µg/m³·h</span>
+          </p>
+          <div>
+            <p className="avoided-head">
+              Smog avoided: {avoided.pct}% less PM2.5 breathed outdoors
+            </p>
+            <p className="note">
+              {smogAvoidedLine(avoided)} Exposure is the PM2.5 level times the hours spent outside, before and after the moves.
+            </p>
+          </div>
+        </section>
+      )}
       {shared && (
         <p className="notice" role="status">
           Someone in your family shared this plan with you.
