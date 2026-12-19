@@ -86,6 +86,26 @@ function useNow() {
   return now;
 }
 
+const AIR = { green: "var(--green)", amber: "var(--amber)", red: "var(--red)" };
+
+/** The slider's track: each stretch coloured by its forecast, green when clean, red when bad. */
+function trackColors(hours, now, span) {
+  const stops = [];
+  for (let m = 0; m <= span; m += 30) {
+    const pm = pmAt(hours, now + m);
+    if (pm != null) stops.push(`${AIR[airColor(pm)]} ${((m / span) * 100).toFixed(1)}%`);
+  }
+  return stops.length > 1 ? `linear-gradient(90deg, ${stops.join(", ")})` : "rgb(255 255 255 / 0.4)";
+}
+
+/** Labels under the slider: now, then every 6 hours on the clock. */
+function ticks(now, span, replay) {
+  const out = [{ at: 0, text: replay ? "7 AM" : "Now" }];
+  const first = Math.ceil((now + 60) / 360) * 360; // the next 12 AM, 6 AM, 12 PM or 6 PM, at least an hour away
+  for (let m = first; m - now <= span - 60; m += 360) out.push({ at: m - now, text: formatTime(toHHMM(m % 1440)) });
+  return out;
+}
+
 /** The first screen: the air outside right now, and the box to describe your day. */
 export default function OpeningScreen({ header, location, replay, onPick, children }) {
   const { hours, status } = useForecast(location, replay);
@@ -95,25 +115,32 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
   const now = replay ? 7 * 60 : clock;
   const best = hours && cleanestAhead(hours, now);
 
-  // 0 is now, 1 is the cleanest hour ahead.
+  // How far ahead of now the screen shows, in minutes. The slider and the "Cleanest ahead" button both move it.
   const { minutes: at, jump, glide } = usePlayhead(0);
-  const [ahead, setAhead] = useState(false);
   const place = `${location.lat},${location.lon},${replay}`;
+  // True after "Cleanest ahead" is tapped, until the slider is moved by hand.
+  const [pinned, setPinned] = useState(false);
   useEffect(() => {
     jump(0);
-    setAhead(false);
+    setPinned(false);
   }, [place, jump]);
 
-  const showAhead = ahead && Boolean(best);
-  const minutes = best ? now + (best.minutes - now) * at : now;
+  const span = hours ? Math.max(0, Math.min(24 * 60, (hours.length - 1) * 60 - now)) : 0;
+  const bestAhead = best ? best.minutes - now : null;
+  const showAhead = pinned && bestAhead != null;
+  const minutes = now + at;
   const pm = hours ? pmAt(hours, minutes) : null;
   const shown = pm == null ? null : Math.round(pm);
   const dayMinutes = Math.round(minutes) % 1440;
-  const label = at === 0 ? `${replay ? "" : "Now, "}${formatTime(toHHMM(now))}` : formatTime(toHHMM(Math.round(dayMinutes / 15) * 15));
+  const nextDay = Math.floor(minutes / 1440) > Math.floor(now / 1440);
+  const label =
+    at < 1
+      ? `${replay ? "" : "Now, "}${formatTime(toHHMM(now))}`
+      : `${formatTime(toHHMM(Math.round(dayMinutes / 15) * 15 % 1440))}${nextDay ? " tomorrow" : ""}`;
 
   const toggle = () => {
-    setAhead(!showAhead);
-    glide(showAhead ? 0 : 1, 2600);
+    setPinned(!showAhead);
+    glide(showAhead ? 0 : bestAhead, 2600);
   };
 
   return (
@@ -140,7 +167,7 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
                 <p className="reading-air">
                   <b className={`reading-tag air-${airColor(shown)}`}>{airCategory(shown)}</b> PM2.5
                 </p>
-                {station && at === 0 && (
+                {station && at < 1 && (
                   <p className="reading-station">
                     Measured nearby: <b>{station.pm2_5}</b> at {station.name}
                     {station.provider && !station.name.includes(station.provider) ? ` (${station.provider})` : ""}, {station.distance_km} km
@@ -161,6 +188,37 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
               ))}
           </section>
         </div>
+        {span > 0 && shown != null && (
+          <div className="forecast-strip">
+            <div className="forecast-strip-head">
+              <span>Drag to see the air later</span>
+              <b>
+                {label}: {shown} <small>{airCategory(shown)}</small>
+              </b>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={span}
+              step={15}
+              value={Math.round(at / 15) * 15}
+              onChange={(e) => {
+                setPinned(false);
+                jump(Number(e.target.value));
+              }}
+              aria-label="See the forecast later"
+              aria-valuetext={`${label}: PM2.5 ${shown}, ${airCategory(shown)}`}
+              style={{ "--track": trackColors(hours, now, span) }}
+            />
+            <div className="forecast-strip-ticks" aria-hidden="true">
+              {ticks(now, span, replay).map((t) => (
+                <span key={t.at} style={{ left: `${(t.at / span) * 100}%` }}>
+                  {t.text}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
         <p className="opening-source">
           {status === "live" &&
             (station
