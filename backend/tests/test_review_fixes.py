@@ -100,3 +100,21 @@ def test_today_offers_the_first_start_still_left():
     assert commute["default"]["start"] == "09:15"
     gone = next(p for p in plan_day(r["people"], r["plans"], hourly, not_before=9 * 60 + 30)["plans"] if p["id"] == "a3")
     assert "already passed today" in gone["error"]
+
+
+def test_time_questions_never_reach_the_agent(monkeypatch):
+    called = []
+    monkeypatch.setattr(handler, "answer_question", lambda *a, **k: called.append(1) or "agent")
+    planned, hourly, final = _planned()
+    body = json.loads(handler.handle_ask({"request": req(), "question": "Can Papa still go at 8?", "plans": final})["body"])
+    assert body["answer"].startswith("Better not.") and not called
+    body = json.loads(handler.handle_ask({"request": req(), "question": "Why was cricket moved?", "plans": final})["body"])
+    assert body["answer"] == "agent" and called
+
+
+def test_a_time_that_has_passed_today():
+    planned, hourly, final = _planned()
+    a = rules_answer("Can Papa still go at 8?", planned, hourly, final, not_before=9 * 60 + 30)
+    assert a.startswith("8 AM has already passed today.") and "3 PM" in a
+    a = rules_answer("What's the cleanest hour?", planned, hourly, final, not_before=16 * 60)
+    assert "left today" in a and "3 PM" not in a

@@ -221,15 +221,19 @@ def handle_ask(body) -> dict:
     err = _validate(req)
     if err or not question:
         return _response(400, {"error": err or "Ask a question."})
-    _, hourly, _, _, planned = _prepare(req)
-    try:
-        answer = answer_question(question[:500], planned, hourly, body.get("plans") or [])
-    except Exception as e:
-        print(f"ask failed: {e}")
-        from answers import rules_answer
-        answer = rules_answer(question[:500], planned, hourly, body.get("plans") or []) or (
-            "I can't answer that right now. Try asking about a time, like \"Can Papa go at 8?\", "
-            "or \"What's the cleanest hour?\". The plan above is still valid.")
+    _, hourly, used_date, _, planned = _prepare(req)
+    from answers import rules_answer
+    plans = body.get("plans") or []
+    # Questions about a time or the cleanest hour get an answer computed from the forecast,
+    # so it always matches the plan. Anything else goes to the agent.
+    answer = rules_answer(question[:500], planned, hourly, plans, _not_before(used_date, bool(req.get("replay"))))
+    if not answer:
+        try:
+            answer = answer_question(question[:500], planned, hourly, plans)
+        except Exception as e:
+            print(f"ask failed: {e}")
+            answer = ("I can't answer that right now. Try asking about a time, like \"Can Papa go at 8?\", "
+                      "or \"What's the cleanest hour?\". The plan above is still valid.")
     return _response(200, {"answer": answer})
 
 

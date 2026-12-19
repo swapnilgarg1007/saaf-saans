@@ -58,21 +58,25 @@ def _who(p: dict) -> str:
     return " and ".join(names) + "'s"
 
 
-def rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[dict]) -> str | None:
+def rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[dict], not_before: int = 0) -> str | None:
+    """not_before: minutes after midnight when planning for today (earlier times have passed)."""
     plans = [p for p in planned["plans"] if "error" not in p]
     final = {p.get("id"): p for p in final_plans if isinstance(p, dict)}
     when = _find_time(question)
     plan = _find_plan(question, plans)
 
     if when is not None and plan:
+        chosen = final.get(plan["id"], {})
+        best_start = chosen.get("suggested_start") or plan["default"]["start"]
+        best_pm = chosen.get("avg_pm2_5") or plan["default"]["avg_pm2_5"]
+        if not_before and when < not_before:
+            return (f"{clock(to_hhmm(when))} has already passed today. The best time left for "
+                    f"{_who(plan)} {plan['activity'].lower()} is {clock(best_start)}, at about {best_pm:.0f} µg/m³.")
         pm = avg_exposure(hourly, when, plan["duration_min"])
         if pm is None:
             return f"There's no forecast for {clock(to_hhmm(when))}. Try a time during the day."
         cat = category(pm)["category"]
         v = verdict(pm, plan["limits"])
-        chosen = final.get(plan["id"], {})
-        best_start = chosen.get("suggested_start") or plan["default"]["start"]
-        best_pm = chosen.get("avg_pm2_5") or plan["default"]["avg_pm2_5"]
         at = clock(to_hhmm(when))
         limit = plan["limits"]["limit"]
         if v == "unsafe":
@@ -83,11 +87,12 @@ def rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[d
                 + tail)
 
     if _CLEANEST.search(question):
-        day = {h: v for h, v in hourly.items() if 5 <= h <= 21 and v is not None}
+        day = {h: v for h, v in hourly.items() if 5 <= h <= 21 and v is not None and h * 60 >= not_before}
         if not day:
             return None
         h = min(day, key=day.get)
-        answer = (f"The cleanest hour is around {clock(to_hhmm(h * 60))}, with PM2.5 about {day[h]:.0f} µg/m³ "
+        left = " left today" if not_before else ""
+        answer = (f"The cleanest hour{left} is around {clock(to_hhmm(h * 60))}, with PM2.5 about {day[h]:.0f} µg/m³ "
                   f"({category(day[h])['category']}).")
         if plan and plan["id"] in final and final[plan["id"]].get("suggested_start"):
             answer += f" For {plan['activity'].lower()}, the plan suggests {clock(final[plan['id']]['suggested_start'])}."
