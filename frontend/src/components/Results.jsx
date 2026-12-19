@@ -87,6 +87,7 @@ export default function Results({ request, result, onEdit, onShared, shared = fa
           {notice}
         </p>
       )}
+      <Timeline timeline={result.timeline} plans={result.plans} request={request} />
       <div className="results-body">
         {cards}
         <AskChat request={request} plans={result.plans} />
@@ -125,7 +126,6 @@ export default function Results({ request, result, onEdit, onShared, shared = fa
         )}
         {!shared && (result.share_token || result.share_id) && <ShareBar request={request} result={result} onShared={onShared} />}
       </div>
-      <Timeline timeline={result.timeline} plans={result.plans} request={request} />
     </main>
   );
 }

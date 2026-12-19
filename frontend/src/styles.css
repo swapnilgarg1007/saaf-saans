@@ -578,7 +578,7 @@ a.button-main:hover { background: var(--ink); }
   .results { display: flex; flex-direction: column; }
   .results-body { display: contents; }
   .results-body > .chat { order: 10; margin-top: 1rem; }
-  .results > .glance, .results > .timeline { order: 5; }
+  .results > .glance { order: 5; }
 }
 
 /* Footer links: big enough to tap on a phone */
