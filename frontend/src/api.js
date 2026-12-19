@@ -88,6 +88,25 @@ export async function speak(plans, person, lang, date) {
   return post("/speak", body);
 }
 
+/** Signed Amazon Transcribe streaming URL for voice input: { url, sample_rate, language, max_seconds }. */
+export async function listenUrl() {
+  if (IS_MOCK) return { url: "mock", sample_rate: 16000, language: "en-IN or hi-IN", max_seconds: 60 };
+  let response;
+  try {
+    response = await fetch(`${API_URL}/listen`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    throw new ApiError("Can't reach the planner. Check your connection, or type instead.");
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.url) throw new ApiError(data?.error || "Voice input isn't available right now. Please type instead.");
+  return data;
+}
+
 export async function ask(request, plans, question) {
   if (IS_MOCK) return (await import("./mock/index.js")).mockAsk(question);
   const { answer } = await post("/ask", { request, plans, question });

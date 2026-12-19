@@ -21,7 +21,7 @@ The air changes a lot within one day. On 19 December 2026 the forecast for Delhi
 ## What Saaf Saans does
 
 - **Plans the family's day.** Add each outdoor plan and who's going. Saaf Saans moves each plan to the cleanest time that still fits, and explains why in one line, for example *"Move Papa's walk from 7 AM to 3 PM, when PM2.5 falls from about 91 to 41."*
-- **Reads plain words.** *"Papa has asthma and walks at 7. Aarav has cricket 6:30 till 8, then school from 8 to 2."* fills in the whole form for the family to check.
+- **Reads plain words, typed or spoken.** *"Papa has asthma and walks at 7. Aarav has cricket 6:30 till 8, then school from 8 to 2."* fills in the whole form for the family to check. Tap **Speak** to say it in English or Hindi: Amazon Transcribe writes it down live as you talk.
 - **Works around real life.** School and office hours in a note are kept free. If no hour is safe, it suggests doing the activity indoors, or wearing an N95 for a commute that can't move.
 - **Speaks to the people at risk.** Amazon Polly reads each person's plan aloud in **Hindi** or English, with captions.
 - **Shares on WhatsApp.** A link that works for 7 days lets Papa open the plan on his own phone and press "Play for Papa".
@@ -39,7 +39,8 @@ The air changes a lot within one day. On 19 December 2026 the forecast for Delhi
 
 ```mermaid
 flowchart LR
-  B["Family's browser<br/>React on AWS Amplify"] -->|"/plan /parse /speak /ask<br/>/shared/{id}"| G["Amazon API Gateway<br/>HTTP API, rate-limited"]
+  B["Family's browser<br/>React on AWS Amplify"] -->|"/plan /parse /speak /ask<br/>/listen /shared/{id}"| G["Amazon API Gateway<br/>HTTP API, rate-limited"]
+  B <-->|"microphone audio, live words<br/>(signed WebSocket from /listen)"| T["Amazon Transcribe<br/>streaming, en-IN / hi-IN"]
   G --> L["AWS Lambda<br/>Python 3.12"]
   L -->|"hourly PM2.5"| O[("Open-Meteo<br/>CAMS forecast")]
   L --> R["Fixed rules<br/>CPCB bands, busy times"]
@@ -63,6 +64,7 @@ flowchart LR
 | **Amazon Bedrock** (Amazon Nova Lite) | Chooses between the safe times, reads notes like school hours, writes the reasons, turns plain words into plans, answers follow-up questions |
 | **Strands Agents** (AWS open source) | The agent framework: structured output for plans and a `check_time` tool for follow-up questions |
 | **Amazon Polly** | Hindi and English voice briefings (Kajal neural voice, Aditi as fallback) |
+| **Amazon Transcribe** (streaming) | Voice input in Indian English or Hindi: the browser streams the microphone over a short-lived WebSocket URL signed by the Lambda, and words appear as you speak |
 | **AWS Lambda** | Runs the whole backend: forecast, rules, agent, voice, sharing |
 | **Amazon API Gateway** (HTTP API) | Public API with CORS and rate limits that protect the Bedrock budget |
 | **Amazon DynamoDB** | Stores shared plans, deleted automatically after 7 days (TTL) |
@@ -82,7 +84,7 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **It still works without the AI.** If Bedrock is slow or unavailable, the app returns a rules-only plan instead of an error.
 - **The voice can't drift.** The spoken script comes from fixed templates, not the model.
 
-Each of these has a test. There are 55 backend tests in `backend/tests` and frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 59 backend tests in `backend/tests` and frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 

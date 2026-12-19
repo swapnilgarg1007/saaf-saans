@@ -88,6 +88,10 @@ Resources:
               Action:
                 - polly:SynthesizeSpeech
               Resource: "*"
+            - Effect: Allow
+              Action:
+                - transcribe:StartStreamTranscriptionWebSocket
+              Resource: "*"
       Events:
         Plan:
           Type: HttpApi
@@ -112,6 +116,12 @@ Resources:
           Properties:
             ApiId: !Ref SaafSaansApi
             Path: /speak
+            Method: POST
+        Listen:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /listen
             Method: POST
         Shared:
           Type: HttpApi

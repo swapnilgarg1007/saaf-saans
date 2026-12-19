@@ -2,7 +2,7 @@
 const STEPS = [
   {
     title: "Read the forecast",
-    text: "Hourly PM2.5 for your city from the Copernicus (CAMS) air-quality model, through Open-Meteo.",
+    text: "Hourly PM2.5 for your city from the Copernicus (CAMS) air-quality model, through Open-Meteo. You can type your day or say it: Amazon Transcribe writes down English or Hindi as you speak.",
   },
   {
     title: "Score every start time with fixed rules",

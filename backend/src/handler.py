@@ -286,6 +286,19 @@ def handle_speak(body) -> dict:
     return _response(200, {"text": text, "audio_base64": audio, "content_type": "audio/mpeg", "voice": used})
 
 
+def handle_listen(body) -> dict:
+    """Signed URL so the browser can stream the microphone to Amazon Transcribe."""
+    import listen
+    lang = body.get("lang") if isinstance(body, dict) and body.get("lang") in listen.LANGUAGES else listen.AUTO
+    try:
+        url = listen.signed_url(lang)
+    except Exception as e:
+        print(f"listen failed: {e}")
+        return _response(503, {"error": "Voice input isn't available right now. Please type instead."})
+    return _response(200, {"url": url, "sample_rate": listen.SAMPLE_RATE,
+                           "language": listen.LANGUAGES.get(lang, "en-IN or hi-IN"), "max_seconds": 60})
+
+
 def lambda_handler(event, context):
     if event.get("warm"):  # the 5-minute EventBridge schedule
         return handle_warm()
@@ -310,6 +323,8 @@ def lambda_handler(event, context):
         return handle_parse(body)
     if path.endswith("/speak"):
         return handle_speak(body)
+    if path.endswith("/listen"):
+        return handle_listen(body)
     if path.endswith("/plan"):
         return handle_plan(body)
     return _response(404, {"error": "Not found"})

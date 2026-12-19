@@ -397,3 +397,26 @@ a.button-main:hover { background: var(--ink); }
   .run-abbr { display: inline; }
   .run, .run-short { font-size: 0.74rem; font-stretch: normal; }
 }
+
+/* Voice input */
+.describe textarea::placeholder { color: #6f8394; font-style: italic; }
+.describe textarea.is-listening { border-color: var(--night); box-shadow: 0 0 0 2px var(--night) inset; }
+.speak-row { display: flex; align-items: center; gap: 0.6rem 0.9rem; flex-wrap: wrap; }
+.button-mic {
+  position: relative; display: inline-flex; align-items: center; gap: 0.45rem; min-height: 44px; padding: 0.3rem 1.1rem 0.3rem 0.9rem;
+  border-radius: 22px; border: 1.5px solid var(--night); background: var(--clear); color: var(--night); font-weight: 650; cursor: pointer;
+}
+.button-mic:not(:disabled):hover { background: var(--mist); }
+.button-mic.is-on, .button-mic.is-on:not(:disabled):hover { background: var(--night); color: #fff; }
+.button-mic.is-on::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 26px; border: 3px solid var(--night);
+  opacity: calc(0.15 + var(--level, 0) * 0.85); transform: scale(calc(1 + var(--level, 0) * 0.08)); transition: transform 0.1s, opacity 0.1s;
+}
+.lang-pick { display: inline-flex; border: 1.5px solid var(--night); border-radius: 6px; overflow: hidden; }
+.lang-pick button { border: 0; background: transparent; color: var(--night); font: inherit; font-weight: 600; padding: 0.3rem 0.85rem; min-height: 40px; cursor: pointer; }
+.lang-pick button[aria-checked="true"] { background: var(--night); color: #fff; }
+.lang-pick button:disabled { cursor: default; opacity: 0.7; }
+.lang-pick button:focus-visible { outline: 3px solid var(--night); outline-offset: -5px; }
+.speak-note { flex: 1 1 16rem; margin: 0; }
+@media (max-width: 560px) { .speak-row .button-mic { flex: 1 1 auto; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .button-mic.is-on::after { transition: none; transform: none; } }

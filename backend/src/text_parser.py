@@ -21,7 +21,10 @@ DEFAULT_EARLIEST = "06:00"
 DEFAULT_LATEST = "20:00"
 
 PARSE_SYSTEM_PROMPT = """You turn a family's description of their day into structured data for Saaf Saans,
-an app that moves outdoor activities to cleaner-air times. Indian families write in English or Hinglish.
+an app that moves outdoor activities to cleaner-air times. Indian families write or speak in English,
+Hinglish or Hindi (sometimes in Devanagari script, from voice input). Whatever the input language, write
+names in Latin letters (पापा -> Papa, आरव -> Aarav), activities in short English ("Morning walk"), and
+notes in English.
 
 People: one entry per person who has an outdoor activity. Use the name or relation the text uses
 (Papa, Mummy, Dadi, Aarav). If the writer says "I" or "me", use the name "Me".

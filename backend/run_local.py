@@ -74,7 +74,7 @@ def main():
 
     if args.speak:
         import base64
-        spoken = call("/speak", {"plans": result["plans"], "person": args.speak, "lang": "hi"})
+        spoken = call("/speak", {"plans": result["plans"], "person": args.speak, "lang": "hi", "date": result.get("date")})
         print(f"\nVoice script: {spoken.get('text') or spoken}")
         if spoken.get("audio_base64"):
             with open("briefing.mp3", "wb") as f:
