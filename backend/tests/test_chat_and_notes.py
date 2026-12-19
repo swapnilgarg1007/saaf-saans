@@ -95,3 +95,47 @@ def test_office_until_note_keeps_the_commute():
     planned = plan_day([ME], [plan], HOURLY)
     assert "error" not in planned["plans"][0]
     assert planned["plans"][0]["default"]["start"] in ("08:00", "09:00")
+
+
+@pytest.mark.parametrize("q", ["Can Papa go at 3pm or 6pm?", "Can Papa go at 3 or 6?"])
+def test_two_times_get_two_verdicts(q):
+    a = _ask(q)
+    assert "3 PM: about 41 µg/m³, within" in a and "6 PM: about 106 µg/m³, above" in a
+
+
+@pytest.mark.parametrize("q", ["Can Papa go between 4 and 6?", "Can Papa go from 4 to 6 pm?", "Can Papa go 4-6?"])
+def test_a_range_is_checked_all_the_way(q):
+    a = _ask(q)
+    assert a.startswith("Only") and "above it" in a, a
+
+
+def test_cannot_make_it_offers_other_times():
+    a = _ask("Papa can't go at 3, what else?")
+    assert a.startswith("Other times") and "2 PM" in a and "3 PM" not in a and "6 PM" not in a
+    assert _ask("Why can't Papa go at 8?").startswith("Better not")
+
+
+def _family(question, not_before=0):
+    plans = [_walk(), {"id": "a2", "activity": "Ride", "kind": "commute", "usual_start": "09:00", "duration_min": 40,
+                       "people": ["p3"], "window": {"earliest": "08:00", "latest": "10:40"}}]
+    planned = plan_day([PAPA, ME], plans, HOURLY, not_before)
+    return rules_answer(question, planned, HOURLY, fallback_decisions(planned), not_before)
+
+
+def test_questions_about_nobody_in_particular():
+    a = _family("Is it safe to go out now?", 8 * 60)
+    assert "At 8 AM" in a and "Above the limit for Papa (60)" in a and "Within the limit for you (120)" in a and "N95" in a
+    a = _family("Is the air ok tonight?")
+    assert "Above the limit for Papa (60), you (120)" in a
+    assert "Yes" not in a
+
+
+def test_over_the_limit_is_never_answered_with_just_a_mask():
+    a = _ask("Can Papa go at 8 or 3?")
+    assert "8 AM: about 95 µg/m³, above Papa's limit of 60, so better not." in a and "N95" not in a
+
+
+def test_hindi_two_times_and_range():
+    a = _ask("क्या पापा 3 या 6 बजे जा सकते हैं?")
+    assert "3 बजे: PM2.5 लगभग 41" in a and "6 बजे: PM2.5 लगभग 106" in a and not a.startswith("हाँ")
+    assert _ask("क्या पापा 4 से 6 बजे के बीच जा सकते हैं?").startswith("सिर्फ़")

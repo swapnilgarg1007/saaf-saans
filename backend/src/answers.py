@@ -61,7 +61,7 @@ MEDICAL_ANSWER = ("That's a question for a doctor. Saaf Saans only plans outdoor
                   "If someone is struggling to breathe, get medical help now.")
 
 
-NOW = re.compile(r"\b(now|immediately|straight away|abhi)\b|अभी", re.I)
+NOW = re.compile(r"\b(now|rn|immediately|straight away|at the moment|abhi)\b|अभी", re.I)
 _NAMED_TIMES = [(re.compile(r"\b(noon|midday)\b", re.I), 12 * 60), (re.compile(r"\bmidnight\b|आधी रात", re.I), 24 * 60)]
 
 
@@ -94,6 +94,36 @@ def _find_time(question: str) -> int | None:
             h += 12  # "at 3" in a daytime plan means 3 PM
         return h * 60 + mins
     return next((minutes for pattern, minutes in _NAMED_TIMES if pattern.search(question)), None)
+
+
+_T2 = r"(\d{1,2}(?:[:.]\d{2})?)\s*(?:बजे\s*)?([ap]\.?m\b\.?)?"
+_TWO_TIMES = re.compile(rf"(?:\b(between|from)\s+)?(?<![\d:]){_T2}\s*(to|till|until|-|–|and|or|instead of|rather than|या|और|से|की जगह)\s*(?:at\s+)?{_T2}(?![\d:%])", re.I)
+
+
+def _two_times(question: str) -> tuple[int, int, bool] | None:
+    """'at 3 pm or 6 pm' -> (900, 1080, False); 'between 4 and 6' -> (960, 1080, True). The flag means a range."""
+    q = _spoken_times(question)
+    for m in _TWO_TIMES.finditer(q):
+        if _NOT_A_TIME.match(q, m.end()):
+            continue  # "2 or 3 people"
+        lead, t1, mer1, word, t2, mer2 = m.groups()
+        is_range = bool(lead) or word.lower() in ("to", "till", "until", "-", "–", "से")
+        around = " evening" if _LATE.search(q) and not _EARLY.search(q) else " morning" if _EARLY.search(q) else ""
+        first = _find_time(f"at {t1} {mer1 or (mer2 if is_range else '') or ''}{around}")
+        second = _find_time(f"at {t2} {mer2 or ''}{around}")
+        if first is None or second is None:
+            continue
+        if is_range and second <= first:
+            # "4 to 6": both are in the afternoon. "11 am to 1": the end is after noon.
+            if not mer2 and second + 720 > first and second + 720 <= 1440:
+                second += 720
+            else:
+                continue
+        if word.lower() in ("or", "and", "या", "और") and not mer1 and not mer2 and second < first and second + 720 < 1440:
+            second += 720  # "3 or 6" is 3 PM or 6 PM
+        if first != second:
+            return first, second, is_range
+    return None
 
 
 # Questions in Hindi name people in Devanagari (आरव) while the plan has them in Latin letters (Aarav).
@@ -241,6 +271,24 @@ def rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[d
     when = _find_time(question)
     plan = _find_plan(question, plans)
 
+    if _OTHER_TIMES.search(question) and plan:
+        return _other_times(plan, final.get(plan["id"], {}), when, hi)
+
+    two = _two_times(question)
+    if two and plan:
+        first, second, is_range = two
+        if is_range:
+            span = (None, first / 60, max(second, first + plan["duration_min"]) / 60,
+                    f"between {clock(to_hhmm(first))} and {clock(to_hhmm(second))}",
+                    f"{time_hi(to_hhmm(first))} से {time_hi(to_hhmm(second))} के बीच")
+            return _period_answer(plan, span, hourly, final.get(plan["id"], {}), not_before, hi)
+        return _each_time(plan, (first, second), hourly, not_before, hi)
+
+    if not plan and _SAFETY_Q.search(question) and not _CLEANEST.search(question):
+        group = _group_answer(question, plans, when, hourly, not_before, hi)
+        if group:
+            return group
+
     if plan and when is None and NOW.search(question):
         if not_before:
             when = not_before  # planning for today: "now" is the next quarter hour
@@ -352,6 +400,101 @@ def rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[d
     return None
 
 
+_OTHER_TIMES = re.compile(r"\bwhat else\b|\b(?:another|other|different|alternative) (?:time|slot|option)s?\b"
+                          r"|^(?!.*\bwhy\b).*\b(?:can(?:'|’)?t|cannot|won(?:'|’)?t) (?:go|walk|play|run|make|do)\b|कोई और समय|दूसरा समय", re.I)
+
+
+def _other_times(plan: dict, chosen: dict, when: int | None, hi: bool) -> str:
+    """'Papa can't go at 3, what else?': the next cleanest safe times from the plan's own list."""
+    from voice import time_hi
+    skip = {when, to_minutes(chosen["suggested_start"]) if chosen.get("suggested_start") else None}
+    picked: list[dict] = []
+    for o in sorted(plan.get("all_options", []), key=lambda o: o["avg_pm2_5"]):
+        if o["verdict"] != "unsafe" and to_minutes(o["start"]) not in skip and len(picked) < 3:
+            picked.append(o)
+    limit = plan["limits"]["limit"]
+    if not picked:
+        if hi:
+            return f"{plan['activity']} के लिए {_who_hi(plan)} सीमा {limit} के अंदर कोई और समय नहीं है।"
+        return f"No other time that fits this plan is within {_who(plan)} limit of {limit}. If the planned time doesn't work, do {plan['activity'].lower()} indoors."
+    if hi:
+        return (f"{plan['activity']} के लिए और समय, {_who_hi(plan)} सीमा {limit} के अंदर: "
+                + ", ".join(f"{time_hi(o['start'])} (PM2.5 लगभग {whole(o['avg_pm2_5'])})" for o in picked) + "।")
+    return (f"Other times within {_who(plan)} limit of {limit}: "
+            + ", ".join(f"{clock(o['start'])} (about {whole(o['avg_pm2_5'])} µg/m³)" for o in picked) + ".")
+
+
+def _each_time(plan: dict, times, hourly: dict, not_before: int, hi: bool) -> str:
+    """'At 3 PM or 6 PM?': a verdict for each, so a "yes" to one can't be read as a yes to both."""
+    from voice import time_hi
+    busy = [(to_minutes(a), to_minutes(z)) for a, z in plan.get("busy", [])]
+    limit, parts = plan["limits"]["limit"], []
+    for t in times:
+        at = time_hi(to_hhmm(t)) if hi else clock(to_hhmm(t))
+        pm = avg_exposure(hourly, t, plan["duration_min"])
+        if not_before and t < not_before:
+            parts.append(f"{at}: समय निकल चुका है।" if hi else f"{at}: already passed.")
+        elif clashes(t, plan["duration_min"], busy):
+            parts.append(f"{at}: नोट से टकराता है।" if hi else f"{at}: clashes with the note.")
+        elif pm is None:
+            parts.append(f"{at}: पूर्वानुमान नहीं है।" if hi else f"{at}: no forecast.")
+        elif hi:
+            parts.append(f"{at}: PM2.5 लगभग {whole(pm)}, {_who_hi(plan)} सीमा {limit} " + ("के अंदर।" + _mask_hi(pm) if pm <= limit else "से ज़्यादा, बेहतर है नहीं।"))
+        else:
+            parts.append(f"{at}: about {whole(pm)} µg/m³, " + (f"within {_who(plan)} limit of {limit}." + _mask_en(pm) if pm <= limit
+                                                                        else f"above {_who(plan)} limit of {limit}, so better not."))
+    return " ".join(parts)
+
+
+def _group_answer(question: str, plans: list[dict], when: int | None, hourly: dict, not_before: int, hi: bool) -> str | None:
+    """Several people, or nobody named ("Is it safe to go out now?"): one hour's air against each person's limit."""
+    from rules import PERSON_TYPES
+    from voice import time_hi
+    q = question.lower()
+    people = {m["name"]: m for p in plans for m in p["people"]}
+    named = {n: m for n, m in people.items() if n.lower() != "me" and re.search(rf"\b{re.escape(n.lower())}\b", q)}
+    people = named or people
+    if not people:
+        return None
+    period = next((x for x in PERIODS if x[0].search(question)), None)
+    if when is not None:
+        starts = [when]
+    elif NOW.search(question):
+        if not not_before:
+            return ("यह योजना आज की नहीं है, इसलिए मैं अभी की हवा नहीं बता सकता।" if hi else
+                    "This plan is for another day, so it can't say what the air is like right now.")
+        starts = [not_before]
+    elif period:
+        starts = list(range(period[1] * 60, (period[2] - 1) * 60 + 1, 60))
+    else:
+        return None
+    scored = [(avg_exposure(hourly, t, 60), t) for t in starts if t >= not_before]
+    scored = [x for x in scored if x[0] is not None]
+    if not scored:
+        return "इस समय का पूर्वानुमान नहीं है, या यह निकल चुका है।" if hi else "That time has passed, or there's no forecast for it."
+    pm, at = max(scored)  # judge a whole evening by its worst hour
+    inside, above = [], []
+    for name, m in people.items():
+        limit = PERSON_TYPES[m["type"]]["limit"]
+        shown = ("आप" if hi else "you") if name.lower() == "me" else name
+        (inside if pm <= limit else above).append(f"{shown} ({limit})")
+    cat = category(pm)["category"]
+    clash = [p for p in plans if p.get("busy") and any(m["name"] in people for m in p["people"])
+             and clashes(at, 60, [(to_minutes(a), to_minutes(z)) for a, z in p["busy"]])]
+    if hi:
+        out = f"{time_hi(to_hhmm(at))} PM2.5 लगभग {whole(pm)} ({CATEGORY_HI.get(cat, cat)}) " + ("तक पहुँचता है।" if len(scored) > 1 else "रहने का अनुमान है।")
+        out += f" सीमा से ज़्यादा: {', '.join(above)}।" if above else ""
+        out += f" सीमा के अंदर: {', '.join(inside)}।" if inside else ""
+        out += "".join(f" नोट का ध्यान रखिए: \"{p['note']}\"।" for p in clash)
+        return out + (_mask_hi(pm) if inside else "")
+    out = (f"At its worst, around {clock(to_hhmm(at))}, PM2.5 is" if len(scored) > 1 else f"At {clock(to_hhmm(at))} PM2.5 is") \
+        + f" forecast at about {whole(pm)} µg/m³ ({cat})."
+    out += f" Above the limit for {', '.join(above)}." if above else ""
+    out += f" Within the limit for {', '.join(inside)}." if inside else ""
+    out += "".join(f" It also clashes with the note \"{p['note']}\"." for p in clash)
+    return out + (f" PM2.5 is above {MASK_ABOVE}, so anyone within their limit should wear an N95." if inside and pm > MASK_ABOVE else "")
+
+
 def _mask_en(pm: float) -> str:
     return f" PM2.5 is above {MASK_ABOVE}, so wear an N95." if pm > MASK_ABOVE else ""
 
@@ -411,13 +554,17 @@ def _period_answer(plan: dict, period, hourly: dict, chosen: dict, not_before: i
     dur = plan["duration_min"]
     busy = [(to_minutes(a), to_minutes(z)) for a, z in plan.get("busy", [])]
     scored = []
-    for start in range(first * 60, last * 60 - dur + 1, 30):
+    for start in range(round(first * 60), round(last * 60) - dur + 1, 30):
         if start < not_before or clashes(start, dur, busy):
             continue
         pm = avg_exposure(hourly, start, dur)
         if pm is not None:
             scored.append((pm, start))
     limit = plan["limits"]["limit"]
+    if not scored and busy and any(clashes(t, dur, busy) for t in range(round(first * 60), round(last * 60) - dur + 1, 30)):
+        if hi:
+            return f"नहीं, {hi_name} का समय नोट से टकराता है: \"{plan['note']}\"।"
+        return f"Not {en_name}: it clashes with the note \"{plan['note']}\"."
     if not scored:
         if hi:
             return f"{hi_name} {plan['activity']} के लिए कोई समय नहीं बचा या पूर्वानुमान नहीं है।"
