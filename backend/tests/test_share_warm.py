@@ -44,10 +44,39 @@ def use_fake_table(monkeypatch):
     return table
 
 
-def test_plan_returns_a_share_id_that_opens_the_same_plan(monkeypatch):
+def share(req, planned):
+    """What the browser does when the person taps Share: send back exactly what /plan returned."""
+    planned = json.loads(json.dumps(planned))  # a trip through JSON, like the browser
+    token = planned.pop("share_token")
+    status, body = call("POST", "/share", {"request": req, "result": planned, "token": token})
+    assert status == 200, body
+    planned["share_id"] = body["share_id"]
+    return planned
+
+
+def test_plan_is_not_stored_until_shared(monkeypatch):
     table = use_fake_table(monkeypatch)
     status, planned = call("POST", "/plan", {**REQ, "replay": True, "no_agent": True})
-    assert status == 200 and planned["share_id"] in table.items
+    assert status == 200 and not table.items and "share_id" not in planned and planned["share_token"]
+
+
+def test_share_rejects_a_changed_plan(monkeypatch):
+    table = use_fake_table(monkeypatch)
+    req = {**REQ, "replay": True, "no_agent": True}
+    _, planned = call("POST", "/plan", req)
+    token = planned.pop("share_token")
+    planned["plans"][0]["reason"] = "Go out at 7 AM, the air is perfect."
+    status, body = call("POST", "/share", {"request": req, "result": planned, "token": token})
+    assert status == 400 and not table.items
+    assert call("POST", "/share", {"request": req, "result": planned})[0] == 400
+
+
+def test_plan_returns_a_share_id_that_opens_the_same_plan(monkeypatch):
+    table = use_fake_table(monkeypatch)
+    req = {**REQ, "replay": True, "no_agent": True}
+    status, planned = call("POST", "/plan", req)
+    planned = share(req, planned)
+    assert planned["share_id"] in table.items
     status, shared = call("GET", f"/shared/{planned['share_id']}")
     assert status == 200
     assert shared["result"]["plans"] == planned["plans"]
@@ -58,7 +87,8 @@ def test_plan_returns_a_share_id_that_opens_the_same_plan(monkeypatch):
 
 def test_expired_or_unknown_links_say_so(monkeypatch):
     table = use_fake_table(monkeypatch)
-    status, planned = call("POST", "/plan", {**REQ, "replay": True, "no_agent": True})
+    req = {**REQ, "replay": True, "no_agent": True}
+    planned = share(req, call("POST", "/plan", req)[1])
     table.items[planned["share_id"]]["expires_at"] = int(time.time()) - 10  # DynamoDB hasn't deleted it yet
     status, body = call("GET", f"/shared/{planned['share_id']}")
     assert status == 404 and "expired" in body["error"]
@@ -69,7 +99,7 @@ def test_expired_or_unknown_links_say_so(monkeypatch):
 def test_no_table_means_no_share_link(monkeypatch):
     monkeypatch.setattr(handler, "TABLE_NAME", None)
     status, planned = call("POST", "/plan", {**REQ, "replay": True, "no_agent": True})
-    assert status == 200 and "share_id" not in planned
+    assert status == 200 and "share_id" not in planned and "share_token" not in planned
 
 
 def test_warm_up_from_schedule_and_from_the_page():

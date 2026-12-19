@@ -20,7 +20,7 @@ export default function Header({ disabled, tagline = true }) {
         </div>
       </div>
       <div className="header-tools">
-        {IS_MOCK && <span className="badge-mock">Mock data</span>}
+        {IS_MOCK && <span className="badge-mock">Demo data</span>}
         <button
           ref={helpButton}
           type="button"

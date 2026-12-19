@@ -52,6 +52,13 @@ Resources:
         AttributeName: expires_at
         Enabled: true
 
+  ShareSecret:  # signs plans so /share saves only what /plan made
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      GenerateSecretString:
+        PasswordLength: 48
+        ExcludePunctuation: true
+
   SaafSaansApi:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -79,6 +86,7 @@ Resources:
           TABLE_NAME: !Ref PlansTable
           ALLOWED_ORIGIN: !Join [",", !Ref AllowedOrigin]
           OPENAQ_API_KEY: !Ref OpenAQKey
+          SHARE_SECRET: !Sub "{{resolve:secretsmanager:${ShareSecret}:SecretString}}"
       Policies:
         - DynamoDBWritePolicy:
             TableName: !Ref PlansTable
@@ -128,6 +136,12 @@ Resources:
           Properties:
             ApiId: !Ref SaafSaansApi
             Path: /listen
+            Method: POST
+        Share:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /share
             Method: POST
         Shared:
           Type: HttpApi

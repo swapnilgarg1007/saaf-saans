@@ -68,10 +68,37 @@ export async function getStation({ lat, lon }, signal) {
   }
 }
 
-/** A plan someone shared: { request, result, expires_at }. */
+/** A plan someone shared: { request, result, expires_at, offline? }.
+ * A copy is kept on the phone, so Papa can open it again with a weak connection. */
 export async function getShared(id) {
   if (IS_MOCK) return (await import("./mock/index.js")).mockShared();
-  return get(`/shared/${encodeURIComponent(id)}`);
+  const key = `saaf-saans-shared-${id}`;
+  try {
+    const data = await get(`/shared/${encodeURIComponent(id)}`);
+    try {
+      localStorage.setItem(key, JSON.stringify(data));
+    } catch {
+      /* storage full or off: the plan still shows */
+    }
+    return data;
+  } catch (e) {
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(key) || "null");
+    } catch {
+      saved = null;
+    }
+    if (saved && saved.expires_at * 1000 > Date.now() && /reach/i.test(e.message)) return { ...saved, offline: true };
+    throw e;
+  }
+}
+
+/** Save a plan the person chose to share. Returns the share id. */
+export async function sharePlan(request, result) {
+  if (IS_MOCK) return "demo";
+  const { share_token: token, ...plain } = result;
+  const { share_id } = await post("/share", { request, result: plain, token });
+  return share_id;
 }
 
 export async function planDay(request) {

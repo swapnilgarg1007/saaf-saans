@@ -391,7 +391,7 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
             if status not in ("mask", "indoor_swap"):
                 log_rejected(p["id"], why, reason)
             reason, from_agent = template_reason(p, status, d.start), False
-        elif chosen and chosen["avg_pm2_5"] > MASK_ABOVE and "n95" not in reason.lower():
+        elif chosen and "n95" not in reason.lower() and mask_tail(p, status, d.start):
             reason += mask_tail(p, status, d.start)
         out.append(_finalise(p, status, d.start, reason, from_agent))
     return resolve_overlaps(planned, out), True

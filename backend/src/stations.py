@@ -88,7 +88,9 @@ def nearest_reading(lat: float, lon: float, key: str | None = None, now: datetim
             if now - at > timedelta(hours=MAX_AGE_H) or not 0 < value < 1000:
                 continue
             provider = ((loc.get("provider") or {}).get("name") or "").strip()
+            spot = loc.get("coordinates") or {}
             found = {"name": loc.get("name") or "Monitoring station", "provider": provider,
+                     "lat": spot.get("latitude"), "lon": spot.get("longitude"),
                      "distance_km": round(dist, 1), "pm2_5": round(value), "measured_at": at.isoformat()}
             break
     except Exception as e:  # network, rate limit, odd data: carry on with the model alone
@@ -112,7 +114,8 @@ def adjust(hourly: dict[int, float], plan_date: str, model_now: float | None, re
     out = {}
     for h, v in hourly.items():
         ahead = (base + timedelta(hours=h) - measured).total_seconds() / 3600
-        weight = 1.0 if ahead <= 0 else math.exp(-ahead / FADE_H)
+        # Fades both ways: a 10 AM reading says little about 4 AM either.
+        weight = math.exp(-abs(ahead) / FADE_H)
         out[h] = round(v * (1 + (ratio - 1) * weight), 1)
     info = dict(reading, model_pm2_5=round(model_now), ratio=round(ratio, 2),
                 measured_local=measured.strftime("%H:%M"), applies_to_plan_day=base.date() == measured.date())

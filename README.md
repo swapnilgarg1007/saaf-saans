@@ -6,7 +6,7 @@
 
 **Live app: https://main.d2lukrq7qaq2tq.amplifyapp.com**
 
-**Demo video: YOUTUBE_LINK**
+**Demo video: YOUTUBE_LINK** <!-- TODO before submitting: paste the YouTube link -->
 
 Built for Winter Hacks 2026 (WeMakeDevs × AWS) by team **Frostbyte**: Swapnil Garg and Sibayan Mitra.
 
@@ -28,7 +28,8 @@ The air changes a lot within one day. In the forecast issued on 18 December 2026
 - **Checks the forecast against real monitors.** The 45 km model is compared with the latest PM2.5 from a government station within 25 km (through OpenAQ). If the station reads higher, the next few hours are raised towards it. A lower reading never lowers the forecast, so one sensor can't make bad air look safe. The results page names the station.
 - **Works around real life.** School and office hours in a note are kept free. If no hour is safe, it suggests doing the activity indoors. A commute moves to the cleanest time it can (up to an hour either way), with an N95. Anyone going out when PM2.5 is above 90 is told to wear an N95, even if that's within their own limit.
 - **Speaks to the people at risk.** Amazon Polly reads each person's plan aloud in **Hindi** or English, with captions. One language switch sets every Play button.
-- **Shares on WhatsApp.** A link that works for 7 days lets Papa open the plan on his own phone. A shared plan opens in **Hindi** (with a switch to English), and the voice comes first, with a **Play** button for each person.
+- **Your exact area.** Type a neighbourhood ("Dwarka", "Indirapuram") or use the phone's location, accurate to about 100 m. A **Where the numbers come from** box shows the spot used, the forecast model, and the government monitor it was checked against, with its distance, latest reading and a map link.
+- **Shares on WhatsApp.** Nothing is stored until you tap **Make a share link**; then a link that works for 7 days lets Papa open the plan on his own phone, and a copy stays on his phone for a weak connection. **Add to calendar** turns each new time into a reminder. A shared plan opens in **Hindi** (with a switch to English), and the voice comes first, with a **Play** button for each person.
 - **Answers follow-ups, in English or Hindi.** "Can Papa still go at 8?" or *"क्या आरव शाम 6 बजे खेल सकता है?"* is answered from the same forecast, with real numbers, in the language it was asked. It also answers "in the evening" or "tonight" from the rules, understands "now" and "noon", knows when a time has already passed or clashes with school, never contradicts the plan on a bad day, and sends questions about symptoms or medicines to a doctor.
 - **Easy to learn.** The **Help** button walks through each part of the page, on phones and computers.
 
@@ -40,7 +41,7 @@ The air changes a lot within one day. In the forecast issued on 18 December 2026
 
 1. Open the [live app](https://main.d2lukrq7qaq2tq.amplifyapp.com).
 2. Click **Try Meera's day**, then **Fill in the form**, then **Plan my day**.
-3. Press **Play for Papa** to hear it in Hindi, and **Send on WhatsApp** to share it.
+3. Press **Play for Papa** to hear it in Hindi, then **Make a share link** and **Send on WhatsApp**.
 
 Add [`?demo`](https://main.d2lukrq7qaq2tq.amplifyapp.com/?demo) to the address to use one real Delhi forecast saved on 18 December 2026, with the same numbers as the video.
 
@@ -48,7 +49,7 @@ Add [`?demo`](https://main.d2lukrq7qaq2tq.amplifyapp.com/?demo) to the address t
 
 ```mermaid
 flowchart LR
-  B["Family's browser<br/>React on AWS Amplify"] -->|"/plan /parse /speak /ask /listen<br/>/station /shared/{id}"| G["Amazon API Gateway<br/>HTTP API, rate-limited"]
+  B["Family's browser<br/>React on AWS Amplify"] -->|"/plan /parse /speak /ask /listen<br/>/share /station /shared/{id}"| G["Amazon API Gateway<br/>HTTP API, rate-limited"]
   B <-->|"microphone audio, live words<br/>(signed WebSocket from /listen)"| T["Amazon Transcribe<br/>streaming, en-IN / hi-IN"]
   G --> L["AWS Lambda<br/>Python 3.12"]
   L -->|"hourly PM2.5"| O[("Open-Meteo<br/>CAMS forecast")]
@@ -65,7 +66,7 @@ flowchart LR
 2. **Score every start time with fixed rules.** Each time gets its CPCB air-quality band, and a verdict of good, ok or unsafe using the limit of the most sensitive person going: 30 / 60 µg/m³ for children, elders and asthma or heart conditions, and 60 / 120 for healthy adults. **The bands are CPCB's; the personal limits are our own choice.** We set children and elders to 60 because CPCB's [AQI table](https://ies.gov.in/arthapedia/concept/national-air-quality-index) says the "Moderately Polluted" band (61–90) can cause breathing discomfort for children and older adults, as well as people with lung or heart disease. Busy times written in a note are kept free.
 3. **Choose and explain.** A [Strands Agents](https://strandsagents.com) agent running Amazon Nova Lite picks one of the safe times for each plan, respects notes, and writes the reason.
 4. **Check.** Code verifies the agent's output before anyone sees it (see below).
-5. **Speak and share.** Polly turns a fixed-template script into speech. DynamoDB keeps a shared plan for 7 days.
+5. **Speak and share.** Polly turns a fixed-template script into speech. When the person taps Share, `/share` checks a signature made by `/plan` (so only real plans are saved) and DynamoDB keeps it for 7 days.
 
 ## Built on AWS
 
@@ -75,9 +76,10 @@ flowchart LR
 | **Strands Agents** (AWS open source) | The agent framework: structured output for plans and a `check_time` tool for follow-up questions |
 | **Amazon Polly** | Hindi and English voice briefings (Kajal neural voice, Aditi as fallback) |
 | **Amazon Transcribe** (streaming) | Voice input in Indian English or Hindi: the browser streams the microphone over a short-lived WebSocket URL signed by the Lambda, and words appear as you speak |
+| **AWS Secrets Manager** | Holds the key that signs plans, so `/share` saves only plans the planner made |
 | **AWS Lambda** | Runs the whole backend: forecast, rules, agent, voice, sharing |
 | **Amazon API Gateway** (HTTP API) | Public API with CORS and rate limits that slow down Bedrock spending |
-| **Amazon DynamoDB** | Stores shared plans, deleted automatically after 7 days (TTL) |
+| **Amazon DynamoDB** | Stores a plan only when the person shares it, deleted automatically after 7 days (TTL) |
 | **Amazon EventBridge** | Warms the Lambda every 5 minutes, so the first request is fast |
 | **AWS Amplify Hosting** | Builds and hosts the React app from GitHub on every push |
 | **AWS SAM** (AWS open source) | Infrastructure as code: `backend/template.yaml` |
@@ -104,7 +106,7 @@ Each of these has a test. There are 139 backend tests in `backend/tests` and 22 
 ## Privacy and cost
 
 - No accounts and no login. Names can be nicknames.
-- Plans, names and health tags are stored only so a share link works, and **DynamoDB deletes them after 7 days**.
+- Plans, names and health tags are stored **only when the person taps Make a share link**, and **DynamoDB deletes them after 7 days**.
 - The API is rate-limited (5 requests per second, bursts of 10). That slows Bedrock spending down but doesn't cap it.
 - At demo scale it costs a few cents a day.
 
@@ -192,5 +194,5 @@ docs/       Screenshots and notes for the team
 - Air-quality data: [Open-Meteo.com](https://open-meteo.com/), from the [Copernicus Atmosphere Monitoring Service (CAMS)](https://atmosphere.copernicus.eu/).
 - Station readings: [OpenAQ](https://openaq.org/), from CPCB and other government monitors.
 - Typeface: Anek Latin by Ek Type, SIL Open Font License.
-- Demo video narration: Amazon Polly (Kajal), made with `backend/make_voiceover.py`.
+- Demo video narration: Amazon Polly (Kajal), made with `scripts/make_voiceover.py`.
 - AI coding tools: Claude by Anthropic helped write the code, tests and documentation.

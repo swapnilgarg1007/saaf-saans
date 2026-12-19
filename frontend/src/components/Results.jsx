@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { IS_MOCK } from "../api.js";
 import { smogAvoided, smogAvoidedLine, summarise } from "../lib/summary.js";
-import { stationNote } from "../lib/station.js";
 import { formatDate } from "../lib/time.js";
 import { summaryHi, t } from "../lib/i18n.js";
 import AskChat from "./AskChat.jsx";
 import LanguagePick from "./LanguagePick.jsx";
 import PlanCard from "./PlanCard.jsx";
+import DataSource from "./DataSource.jsx";
 import ShareBar from "./ShareBar.jsx";
 import Timeline from "./Timeline.jsx";
 import VoiceButton from "./VoiceButton.jsx";
@@ -14,13 +14,13 @@ import VoiceButton from "./VoiceButton.jsx";
 /** Say so plainly whenever the numbers aren't the live forecast the user asked for. */
 function forecastNotice(request, result) {
   const day = formatDate(result.date);
-  if (IS_MOCK) return "Mock data: this is always the saved result for Meera's family in Delhi. Your own entries aren't used.";
+  if (IS_MOCK) return `Demo data: the saved result for Meera's family in Delhi on ${day}, from a real forecast saved on 18 December 2026. Your own entries and chosen day aren't used.`;
   if (request.replay) return `Saved demo day: a real Delhi forecast saved on 18 December 2026, for ${day}.`;
   if (result.date !== request.date) return `There's no forecast for ${formatDate(request.date)} yet. This is ${day}.`;
   return "";
 }
 
-export default function Results({ request, result, onEdit, shared = false, expiresAt }) {
+export default function Results({ request, result, onEdit, onShared, shared = false, expiresAt, offline = false }) {
   const heading = useRef(null);
   useEffect(() => {
     heading.current.focus({ preventScroll: true });
@@ -33,7 +33,9 @@ export default function Results({ request, result, onEdit, shared = false, expir
   const lang = shared ? ui : voiceLang;
   const setLang = shared ? setUi : setVoiceLang;
   const tx = t(ui);
-  const notice = forecastNotice(request, result);
+  const notice = offline
+    ? "No internet right now, so this is the copy saved on this phone. Voice needs a connection."
+    : forecastNotice(request, result);
   const scored = result.plans.filter((p) => !p.error);
   // On a shared plan, each person can play their own part straight from the top of the page.
   const people = [...new Set(scored.flatMap((p) => p.people || []))];
@@ -45,7 +47,7 @@ export default function Results({ request, result, onEdit, shared = false, expir
     <section aria-label="Your plans" className="plans-section">
       <ul className="cards">
         {result.plans.map((p) => (
-          <PlanCard key={p.id} plan={p} activity={names[p.id] || "Plan"} plans={scored} lang={lang} date={result.date} ui={ui} />
+          <PlanCard key={p.id} plan={p} activity={names[p.id] || "Plan"} plans={scored} lang={lang} date={result.date} ui={ui} place={result.location?.name} />
         ))}
       </ul>
       <p className="note">
@@ -85,14 +87,10 @@ export default function Results({ request, result, onEdit, shared = false, expir
           {notice}
         </p>
       )}
-      {result.station && (
-        <p className="notice notice-station" role="status">
-          {stationNote(result.station)}
-        </p>
-      )}
       <div className="results-body">
         {cards}
         <AskChat request={request} plans={result.plans} />
+        <DataSource location={result.location} station={result.station || null} checked replay={Boolean(request.replay)} />
       </div>
       <div className={`glance ${shared ? "is-shared" : ""}`}>
         {avoided && (
@@ -125,7 +123,7 @@ export default function Results({ request, result, onEdit, shared = false, expir
             <VoiceButton plans={scored} lang={lang} date={result.date} label={tx.playAll} className="voice-family" />
           </div>
         )}
-        {!shared && result.share_id && <ShareBar result={result} />}
+        {!shared && (result.share_token || result.share_id) && <ShareBar request={request} result={result} onShared={onShared} />}
       </div>
       <Timeline timeline={result.timeline} plans={result.plans} request={request} />
     </main>

@@ -83,7 +83,7 @@ export default function App() {
       .then((d) => {
         if (wanted.current !== id) return;
         // A plan made in this tab (then refreshed) opens as your own, not as "shared with you".
-        show(id, { request: d.request, result: d.result, shared: !readOwn(id), expiresAt: d.expires_at });
+        show(id, { request: d.request, result: d.result, shared: !readOwn(id), expiresAt: d.expires_at, offline: Boolean(d.offline) });
       })
       .catch((e) => {
         if (wanted.current !== id) return;
@@ -183,12 +183,8 @@ export default function App() {
       const result = await planDay(request);
       const shown = { request, result };
       setPlanned(shown);
-      if (result.share_id && !IS_MOCK) {
-        // ?plan=<id> in the address: Back returns to the form and a refresh keeps the plan.
-        shownPlans.current.set(result.share_id, shown);
-        saveOwn(result.share_id, form, describe);
-        window.history.pushState(null, "", addressWithPlan(result.share_id));
-      }
+      // A history entry, so Back returns to the form. Nothing is saved on the server until the person shares.
+      if (!IS_MOCK) window.history.pushState(null, "", addressWithPlan(null));
     } catch (e) {
       setFailure(e);
       setTimeout(() => formRef.current?.querySelector(".failure")?.scrollIntoView({ block: "center" }), 50);
@@ -233,7 +229,15 @@ export default function App() {
             result={planned.result}
             shared={Boolean(planned.shared)}
             expiresAt={planned.expiresAt}
+            offline={Boolean(planned.offline)}
             onEdit={planned.shared ? leaveShared : editPlans}
+            onShared={(id) => {
+              // Shared: ?plan=<id> in the address, so a refresh keeps the plan.
+              const shown = { ...planned, result: { ...planned.result, share_id: id } };
+              shownPlans.current.set(id, shown);
+              saveOwn(id, form, describe);
+              window.history.replaceState(null, "", addressWithPlan(id));
+            }}
           />
         ) : (
           <main>

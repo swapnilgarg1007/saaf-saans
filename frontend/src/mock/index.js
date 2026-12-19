@@ -5,8 +5,8 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function mockPlan() {
   await wait(1200);
-  // "demo" opens mockShared(), so the share flow works without a backend.
-  return { ...structuredClone(response), share_id: "demo" };
+  // sharePlan() returns "demo", which opens mockShared(), so the share flow works without a backend.
+  return { ...structuredClone(response), share_token: "demo" };
 }
 
 export async function mockAsk(question) {

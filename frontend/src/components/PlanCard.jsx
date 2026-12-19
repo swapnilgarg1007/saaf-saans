@@ -1,5 +1,6 @@
 import { CATEGORY_HI, t } from "../lib/i18n.js";
-import { airCategory, airColor, dropPercent, otherGoodTimes } from "../lib/summary.js";
+import { airCategory, airColor, dropPercent } from "../lib/summary.js";
+import { calendarHref } from "../lib/calendar.js";
 import { formatTime, friendlyTimes } from "../lib/time.js";
 import { ChevronIcon } from "./icons.jsx";
 import VoiceButton from "./VoiceButton.jsx";
@@ -32,7 +33,39 @@ function Compare({ plan }) {
   );
 }
 
-export default function PlanCard({ plan, activity, plans, lang, date, ui = "en" }) {
+/** The safe times the rules offered, and which one was picked: the AI can only choose from these. */
+function WhySafe({ plan }) {
+  const options = plan.options || [];
+  if (!options.length) return null;
+  const verdict = { good: "within the ideal level", ok: "within the limit", unsafe: "above the limit" };
+  return (
+    <details className="why-safe">
+      <summary>
+        Why this time? <ChevronIcon />
+      </summary>
+      <p className="note">
+        Fixed rules scored every start time against {plan.people.join(" and ")}'s limit of {plan.limit} µg/m³ and offered these.{" "}
+        {plan.reason_source === "agent"
+          ? "Nova Lite picked one, and code checked every time and number in its reason against this list."
+          : "The rules picked the cleanest that fits."}
+      </p>
+      <ul>
+        {options.map((o) => (
+          <li key={o.start} className={o.start === plan.suggested_start ? "why-picked" : undefined}>
+            <b>
+              {formatTime(o.start)} to {formatTime(o.end)}
+            </b>
+            <span className={`dot air-${o.color}`} aria-hidden="true" />
+            {Math.round(o.avg_pm2_5)} µg/m³, {verdict[o.verdict] || o.verdict}
+            {o.start === plan.suggested_start && <em> (picked)</em>}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+export default function PlanCard({ plan, activity, plans, lang, date, ui = "en", place = "" }) {
   const tx = t(ui);
   if (plan.error) {
     return (
@@ -43,7 +76,6 @@ export default function PlanCard({ plan, activity, plans, lang, date, ui = "en" 
     );
   }
 
-  const others = otherGoodTimes(plan);
   const indoors = plan.status === "indoor_swap";
   const moved = plan.status === "moved" && plan.original_start !== plan.suggested_start;
 
@@ -98,24 +130,12 @@ export default function PlanCard({ plan, activity, plans, lang, date, ui = "en" 
           />
         </div>
       )}
-      {!indoors && others.length > 0 && (
-        <details>
-          <summary>
-            Other good times <ChevronIcon />
-          </summary>
-          <ul>
-            {others.map((o) => (
-              <li key={o.start}>
-                <b>
-                  {formatTime(o.start)} to {formatTime(o.end)}
-                </b>
-                <span className={`dot air-${o.color}`} aria-hidden="true" />
-                {o.category}, {Math.round(o.avg_pm2_5)} µg/m³
-              </li>
-            ))}
-          </ul>
-        </details>
+      {!indoors && plan.suggested_start && (
+        <a className="button-quiet calendar-link" href={calendarHref(plan, date, place)} download={`${plan.activity.replace(/[^\w ]+/g, "").trim() || "plan"}.ics`}>
+          Add to calendar
+        </a>
       )}
+      <WhySafe plan={plan} />
     </li>
   );
 }

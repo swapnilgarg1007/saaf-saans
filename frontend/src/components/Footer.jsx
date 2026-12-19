@@ -10,7 +10,6 @@ export default function Footer({ result }) {
         <a href="https://openaq.org/">OpenAQ</a>, from CPCB and other government monitors.
       </p>
       {result && <p>Source: {result.source}</p>}
-      <p>Built on AWS: Amazon Bedrock (Nova Lite), Strands Agents, Amazon Polly, Amazon Transcribe, AWS Lambda, Amazon API Gateway, Amazon DynamoDB, AWS Amplify</p>
     </footer>
   );
 }

@@ -12,9 +12,10 @@ export function findLocation() {
     if (!navigator.geolocation) return reject(new Error(ERRORS[2]));
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
-        // Two decimals is about 1 km. The forecast grid is 45 km, so nothing finer is needed.
-        const lat = Number(coords.latitude.toFixed(2));
-        const lon = Number(coords.longitude.toFixed(2));
+        // Three decimals is about 100 m: close enough to pick the right nearby monitoring station,
+        // without sending the exact house.
+        const lat = Number(coords.latitude.toFixed(3));
+        const lon = Number(coords.longitude.toFixed(3));
         if (!isInIndia(lat, lon)) reject(new Error("Saaf Saans only covers India for now. Pick a city."));
         else resolve({ name: "Your location", lat, lon });
       },

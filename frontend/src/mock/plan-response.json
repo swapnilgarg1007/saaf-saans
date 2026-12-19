@@ -158,7 +158,7 @@
       "suggested_start": "09:00",
       "suggested_end": "09:40",
       "status": "kept",
-      "reason": "Keep Meera's bike commute at 09:00: PM2.5 about 88 µg/m³, close to the cleanest time in its window.",
+      "reason": "Keep Meera's bike commute at 09:00: PM2.5 about 88 µg/m³, the cleanest time in its window. The air is Moderate on the way, so an N95 is a good idea.",
       "original_avg_pm2_5": 88.0,
       "avg_pm2_5": 88.0,
       "category": "Moderate",

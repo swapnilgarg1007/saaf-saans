@@ -29,6 +29,8 @@ PERSON_TYPES = {
 # Above this, everyone outdoors is told to wear an N95, whatever their limit
 # (CPCB's "Poor" band and above).
 MASK_ABOVE = 90
+# A commute can't move far, so from CPCB's "Moderate" band riders are told an N95 helps.
+COMMUTE_MASK_ABOVE = 60
 
 # Activities that can't be swapped for an indoor version get a mask suggestion.
 NON_SWAPPABLE_KINDS = {"commute"}
@@ -43,10 +45,13 @@ def category(pm25: float) -> dict:
 
 
 def strictest(person_types: list[str]) -> dict:
-    """For a group, use the most sensitive person's limits."""
+    """For a group, use the most sensitive person's limits.
+
+    If nobody known is going, assume someone sensitive: a missing person must never loosen the limit.
+    """
     known = [PERSON_TYPES[t] for t in person_types if t in PERSON_TYPES]
     if not known:
-        known = [PERSON_TYPES["healthy_adult"]]
+        known = [PERSON_TYPES["asthma_heart"]]
     return {
         "ideal": min(p["ideal"] for p in known),
         "limit": min(p["limit"] for p in known),

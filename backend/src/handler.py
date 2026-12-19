@@ -5,8 +5,11 @@ Routes:
   POST /ask   body = {"request": ..., "plans": [...], "question": "..."} -> answer
 """
 
+import hashlib
+import hmac
 import json
 import os
+import secrets
 import re
 import time
 import uuid
@@ -163,6 +166,46 @@ def _station_adjust(lat: float, lon: float, date: str, hourly: dict):
         return hourly, None
 
 
+# Plans are saved only when the person taps Share. /plan signs what it returned, and /share
+# checks the signature, so nobody can save a plan the planner didn't make.
+_SECRET = (os.environ.get("SHARE_SECRET") or secrets.token_hex(32)).encode()
+
+
+def _plain(x):
+    """The same value after a trip through the browser: JavaScript writes 41.0 as 41."""
+    if isinstance(x, float) and x.is_integer():
+        return int(x)
+    if isinstance(x, dict):
+        return {k: _plain(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_plain(v) for v in x]
+    return x
+
+
+def _canonical(req: dict, result: dict) -> bytes:
+    return json.dumps(_plain({"request": req, "result": result}), sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def share_token(req: dict, result: dict) -> str:
+    return hmac.new(_SECRET, _canonical(req, result), hashlib.sha256).hexdigest()
+
+
+def handle_share(body) -> dict:
+    """POST /share {request, result, token}: save a plan the person chose to share, for 7 days."""
+    if not isinstance(body, dict) or not isinstance(body.get("request"), dict) or not isinstance(body.get("result"), dict):
+        return _response(400, {"error": "Send the plan to share."})
+    result = {k: v for k, v in body["result"].items() if k not in ("share_token", "share_id")}
+    token = body.get("token")
+    if not isinstance(token, str) or not hmac.compare_digest(token, share_token(body["request"], result)):
+        return _response(400, {"error": "This plan can't be shared. Plan your day again, then share it."})
+    if len(_canonical(body["request"], result)) > 200_000:
+        return _response(400, {"error": "This plan is too large to share."})
+    share_id = _save(body["request"], result)
+    if not share_id:
+        return _response(503, {"error": "Couldn't make a share link right now. Try again in a minute."})
+    return _response(200, {"share_id": share_id})
+
+
 def _save(req: dict, result: dict) -> str | None:
     """Keep the plan for 7 days so the family can open it from a share link. Returns its id."""
     if not TABLE_NAME:
@@ -249,9 +292,8 @@ def handle_plan(req: dict) -> dict:
         result["station"] = planned["station"]
     if agent_error:
         print(f"agent fallback: {agent_error}")
-    share_id = _save(req, result)
-    if share_id:
-        result["share_id"] = share_id
+    if TABLE_NAME:  # nothing is stored until the person taps Share (POST /share)
+        result["share_token"] = share_token(req, result)
     return _response(200, result)
 
 
@@ -438,4 +480,6 @@ def _route(event):
         return handle_listen(body)
     if path.endswith("/plan"):
         return handle_plan(body)
+    if path.endswith("/share"):
+        return handle_share(body)
     return _response(404, {"error": "Not found"})

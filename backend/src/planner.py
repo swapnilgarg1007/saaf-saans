@@ -7,7 +7,7 @@ choice. It can never pick a time or a number that isn't in this output.
 import math
 import re
 
-from rules import MASK_ABOVE, NON_SWAPPABLE_KINDS, PERSON_TYPES, category, strictest, verdict
+from rules import COMMUTE_MASK_ABOVE, MASK_ABOVE, NON_SWAPPABLE_KINDS, PERSON_TYPES, category, strictest, verdict
 
 DEFAULT_EARLIEST = "05:00"
 DEFAULT_LATEST = "21:00"
@@ -270,6 +270,8 @@ def mask_tail(p: dict, status: str, start: str) -> str:
     pm = chosen_pm(p, start)
     if status in ("kept", "moved") and pm is not None and pm > MASK_ABOVE:
         return f" PM2.5 is above {MASK_ABOVE}, so wear an N95."
+    if status in ("kept", "moved") and pm is not None and pm > COMMUTE_MASK_ABOVE and p.get("kind") in NON_SWAPPABLE_KINDS:
+        return " The air is Moderate on the way, so an N95 is a good idea."
     return ""
 
 
@@ -288,8 +290,12 @@ def _template_reason(p: dict, status: str, start: str) -> str:
     opts = {o["start"]: o for o in p.get("all_options", []) + p["options"]}
     chosen = opts.get(start) or (usual if usual and usual["start"] == start else p["options"][0])
     if status == "kept":
+        best = min(p["options"], key=lambda o: o["avg_pm2_5"]) if p.get("options") else chosen
+        if best["start"] == start or whole(best["avg_pm2_5"]) >= whole(chosen["avg_pm2_5"]):
+            return (f"Keep {who} {p['activity'].lower()} at {start}: PM2.5 about {whole(chosen['avg_pm2_5'])} µg/m³, "
+                    f"the cleanest time in its window.")
         return (f"Keep {who} {p['activity'].lower()} at {start}: PM2.5 about {whole(chosen['avg_pm2_5'])} µg/m³, "
-                f"close to the cleanest time in its window.")
+                f"close to the cleanest ({whole(best['avg_pm2_5'])} at {best['start']}) and within the safe level.")
     if status == "moved" and p.get("usual_time_gone"):
         return (f"{who[0].upper() + who[1:]} usual time for {p['activity'].lower()} ({usual['start'] if usual else 'earlier'}) has already passed. "
                 f"Go at {start}: PM2.5 about {whole(chosen['avg_pm2_5'])} µg/m³, the cleanest time left in its window.")
