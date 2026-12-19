@@ -370,3 +370,30 @@ a.button-main:hover { background: var(--ink); }
   .share-actions, .share-actions > * { width: 100%; justify-content: center; }
   .filled-row .button-main { width: 100%; }
 }
+
+/* Help tour */
+.button-help { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px; background: transparent; border: 0; padding: 0 0.4rem; color: var(--night); font-weight: 600; }
+.button-help span { display: inline-grid; place-items: center; width: 1.45rem; height: 1.45rem; border-radius: 50%; border: 1.5px solid var(--night); font-size: 0.85rem; line-height: 1; }
+.button-help:not(:disabled):hover span { background: var(--night); color: #fff; }
+.tour { position: fixed; inset: 0; z-index: 50; }
+.tour-spot { position: fixed; border-radius: 14px; box-shadow: 0 0 0 100vmax rgba(22, 41, 58, 0.55); outline: 3px solid #fff; pointer-events: none; transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease; }
+.tour-card { position: fixed; background: var(--clear); color: var(--ink); border-radius: 14px; padding: 1rem 1.1rem 0.9rem; box-shadow: 0 10px 30px rgba(22, 41, 58, 0.28); transition: top 0.25s ease, left 0.25s ease; }
+.tour-card:focus { outline: none; }
+.tour-card:focus-visible { outline: 3px solid var(--night); outline-offset: 2px; }
+.tour-card h2 { font-size: 1.2rem; margin: 0 0 0.3rem; color: var(--night); }
+.tour-card p { margin: 0 0 0.8rem; line-height: 1.45; }
+.tour-count { font-size: 0.85rem; color: var(--slate); margin-bottom: 0.2rem !important; }
+.tour-actions { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.tour-nav { display: flex; gap: 0.5rem; }
+.tour-nav .button-main, .tour-nav .button-quiet { min-height: 40px; padding: 0.3rem 1.1rem; }
+@media (prefers-reduced-motion: reduce) { .tour-spot, .tour-card { transition: none; } }
+@media (max-width: 560px) { .button-help { padding: 0 0.2rem; } }
+
+/* Category names under the timeline: short forms on narrow phones */
+.run { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-abbr { display: none; }
+@media (max-width: 420px) {
+  .run-full { display: none; }
+  .run-abbr { display: inline; }
+  .run, .run-short { font-size: 0.74rem; font-stretch: normal; }
+}

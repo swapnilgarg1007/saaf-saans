@@ -5,6 +5,7 @@ and number that is spoken comes straight from the plan. Polly turns it into an M
 """
 
 import base64
+from datetime import datetime
 import os
 import re
 
@@ -72,7 +73,20 @@ def _pct(plan: dict) -> int | None:
     return pct if pct >= 5 else None
 
 
-def line_for(plan: dict, lang: str = "hi") -> str:
+DAYS_HI = ["सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार", "रविवार"]
+DAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def day_name(date: str | None, lang: str) -> str:
+    """Weekday for the plan's date, so a briefing heard the night before doesn't say "today"."""
+    try:
+        d = datetime.strptime(date or "", "%Y-%m-%d")
+    except (TypeError, ValueError):
+        return ""
+    return (DAYS_HI if lang == "hi" else DAYS_EN)[d.weekday()]
+
+
+def line_for(plan: dict, lang: str = "hi", day: str = "") -> str:
     who = _names(plan.get("people") or [], lang)
     act = plan.get("activity", "")
     status = plan["status"]
@@ -82,26 +96,28 @@ def line_for(plan: dict, lang: str = "hi") -> str:
     if lang == "hi":
         t_new, t_old = time_hi(new), time_hi(old)
         if status == "moved":
-            line = f"{who}, आज {act} {t_old} की जगह {t_new} कीजिए।"
+            when = f"{day} को " if day else ""
+            line = f"{who}, {when}{act} {t_old} की जगह {t_new} कीजिए।"
             if pct:
                 line += f" तब हवा लगभग {pct} प्रतिशत साफ़ होगी।"
             return line
         if status == "kept":
-            return f"{who}, {act} {t_new} ही रखिए। आज यही सबसे अच्छा समय है।"
+            return f"{who}, {act} {t_new} ही रखिए। यही सबसे अच्छा समय है।"
         if status == "mask":
             return f"{who}, {act} {t_new} ही होगा, लेकिन N95 मास्क ज़रूर पहनिए।"
-        return f"{who}, आज बाहर की हवा पूरे दिन ख़राब है। {act} घर के अंदर कीजिए।"
+        return f"{who}, बाहर की हवा पूरे दिन ख़राब रहेगी। {act} घर के अंदर कीजिए।"
     t_new, t_old = time_en(new), time_en(old)
     if status == "moved":
-        line = f"{who}, today please do your {act.lower()} at {t_new} instead of {t_old}."
+        when = f"on {day}, " if day else ""
+        line = f"{who}, {when}please do your {act.lower()} at {t_new} instead of {t_old}."
         if pct:
             line += f" The air will be about {pct} percent cleaner."
         return line
     if status == "kept":
-        return f"{who}, keep your {act.lower()} at {t_new}. It's the best time today."
+        return f"{who}, keep your {act.lower()} at {t_new}. It's the best time of the day."
     if status == "mask":
         return f"{who}, your {act.lower()} stays at {t_new}, but please wear an N95 mask."
-    return f"{who}, the air outside is poor all day. Please do your {act.lower()} indoors."
+    return f"{who}, the air outside will be poor all day. Please do your {act.lower()} indoors."
 
 
 def validate(plans) -> str | None:
@@ -123,16 +139,19 @@ def validate(plans) -> str | None:
     return None
 
 
-def script(plans: list[dict], person: str | None = None, lang: str = "hi") -> str:
+def script(plans: list[dict], person: str | None = None, lang: str = "hi", date: str | None = None) -> str:
     """The full briefing. With a person, only that person's plans."""
     if person:
         plans = [p for p in plans if person.lower() in [n.lower() for n in p.get("people") or []]]
     if not plans:
         return ""
+    day = day_name(date, lang)
     if lang == "hi":
-        intro, outro = "नमस्ते! आज की साफ़ साँस योजना।", "अपना ध्यान रखिए।"
+        intro = f"नमस्ते! {day} की साफ़ साँस योजना।" if day else "नमस्ते! यह रही साफ़ साँस योजना।"
+        outro = "अपना ध्यान रखिए।"
     else:
-        intro, outro = "Hello! Here is today's Saaf Saans plan.", "Take care."
+        intro = f"Hello! Here is the Saaf Saans plan for {day}." if day else "Hello! Here is your Saaf Saans plan."
+        outro = "Take care."
     return " ".join([intro] + [line_for(p, lang) for p in plans] + [outro])
 
 

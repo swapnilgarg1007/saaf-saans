@@ -28,7 +28,6 @@ export function validate(form, now = new Date()) {
     else if (!Number.isInteger(duration) || duration < 5 || duration > 720) errors[p.id] = "Duration must be between 5 and 720 minutes.";
     else if (toMinutes(p.usual_start) + duration > 1440) errors[p.id] = "This plan runs past midnight. Start it earlier or make it shorter.";
     else if (toMinutes(latest) - toMinutes(earliest) < duration) errors[p.id] = `${duration} minutes doesn't fit between ${formatTime(earliest)} and ${formatTime(latest)}.`;
-    else if (isToday && toMinutes(p.usual_start) < istMinutesNow(now)) errors[p.id] = `${formatTime(p.usual_start)} has already passed today. Choose a later time, or plan for tomorrow.`;
     else if (isToday && toMinutes(latest) - istMinutesNow(now) < duration) errors[p.id] = "There isn't enough time left today. Extend the window, or plan for tomorrow.";
   }
   return errors;

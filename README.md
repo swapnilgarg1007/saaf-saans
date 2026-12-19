@@ -6,7 +6,9 @@
 
 **Live app: https://main.d2lukrq7qaq2tq.amplifyapp.com**
 
-Built for Winter Hacks 2026 (WeMakeDevs × AWS).
+**Demo video (2:32): YOUTUBE_LINK**
+
+Built for Winter Hacks 2026 (WeMakeDevs × AWS) by team **Frostbyte**: Swapnil Garg and Sibayan Mitra.
 
 ![A day of Delhi smog drawn as a curve, with Papa's 7 AM walk moved to 3 PM](frontend/public/og.png)
 
@@ -80,7 +82,7 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **It still works without the AI.** If Bedrock is slow or unavailable, the app returns a rules-only plan instead of an error.
 - **The voice can't drift.** The spoken script comes from fixed templates, not the model.
 
-Each of these has a test. There are 38 backend tests in `backend/tests` and frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 51 backend tests in `backend/tests` and frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 
@@ -154,7 +156,13 @@ frontend/   React + Vite app hosted on Amplify (tests in frontend/tests)
 docs/       Notes for the team
 ```
 
+## Team Frostbyte
+
+- Swapnil Garg
+- Sibayan Mitra
+
 ## Credits
 
 - Air-quality data: [Open-Meteo.com](https://open-meteo.com/), from the [Copernicus Atmosphere Monitoring Service (CAMS)](https://atmosphere.copernicus.eu/).
 - Typeface: Anek Latin by Ek Type, SIL Open Font License.
+- Demo video narration: Amazon Polly (Kajal), made with `backend/make_voiceover.py`.

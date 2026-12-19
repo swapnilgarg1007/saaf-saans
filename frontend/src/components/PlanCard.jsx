@@ -30,12 +30,12 @@ function Compare({ plan }) {
   );
 }
 
-export default function PlanCard({ plan, activity, plans, lang }) {
+export default function PlanCard({ plan, activity, plans, lang, date }) {
   if (plan.error) {
     return (
       <li className="card">
         <h3>{activity}</h3>
-        <p className="reason">No forecast fits this plan's window. Edit the plan and give it a wider window.</p>
+        <p className="reason">{plan.error || "No forecast fits this plan's window. Edit the plan and give it a wider window."}</p>
       </li>
     );
   }
@@ -81,6 +81,7 @@ export default function PlanCard({ plan, activity, plans, lang }) {
           plans={plans}
           person={plan.people[0]}
           lang={lang}
+          date={date}
           label={`Play for ${plan.people[0]}`}
           className="voice-card"
         />

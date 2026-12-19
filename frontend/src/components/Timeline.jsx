@@ -1,4 +1,7 @@
 import { categoryRuns } from "../lib/summary.js";
+
+// Shorter CPCB names for narrow phones, where the full names collide.
+const SHORT = { Satisfactory: "Satisf.", Moderate: "Mod.", "Very Poor": "V. poor" };
 import { formatTime, toMinutes } from "../lib/time.js";
 
 const pct = (minutes) => `${(minutes / 1440) * 100}%`;
@@ -65,7 +68,8 @@ export default function Timeline({ timeline, plans }) {
       <div className="runs" aria-hidden="true">
         {categoryRuns(timeline).map((r) => (
           <span key={r.start} className={`run air-${r.color} ${r.span === 1 ? "run-short" : ""}`} style={{ gridColumn: `${toMinutes(r.start) / 180 + 1} / span ${r.span}` }}>
-            {r.category}
+            <span className="run-full">{r.category}</span>
+            <span className="run-abbr">{SHORT[r.category] || r.category}</span>
           </span>
         ))}
       </div>

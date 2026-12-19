@@ -14,7 +14,9 @@ function forecastNotice(request, result) {
   if (IS_MOCK) return "Mock data: this is always the saved result for Meera's family in Delhi. Your own entries aren't used.";
   if (request.replay) return `Demo replay: a real Delhi forecast saved on 18 December 2026, for ${day}.`;
   if (result.source.includes("saved forecast")) {
-    return `The live forecast isn't available. These numbers are a saved Delhi forecast for ${day}, not ${request.location.name}. Don't plan a real day with them.`;
+    const place = request.location?.name || "";
+    const elsewhere = place && !/^delhi$/i.test(place.trim()) ? `, not ${place}` : "";
+    return `The live forecast isn't available right now, so these numbers are a saved Delhi forecast for ${day}${elsewhere}. Don't plan a real day with them.`;
   }
   if (result.date !== request.date) return `There's no forecast for ${formatDate(request.date)} yet. This is ${day}.`;
   return "";
@@ -71,7 +73,7 @@ export default function Results({ request, result, onEdit, shared = false, expir
               </label>
             ))}
           </div>
-          <VoiceButton plans={scored} lang={lang} label="Play for the whole family" className="voice-family" />
+          <VoiceButton plans={scored} lang={lang} date={result.date} label="Play for the whole family" className="voice-family" />
         </div>
       )}
       {!shared && result.share_id && <ShareBar result={result} />}
@@ -85,7 +87,7 @@ export default function Results({ request, result, onEdit, shared = false, expir
         <section aria-label="Your plans">
           <ul className="cards">
             {result.plans.map((p) => (
-              <PlanCard key={p.id} plan={p} activity={names[p.id] || "Plan"} plans={scored} lang={lang} />
+              <PlanCard key={p.id} plan={p} activity={names[p.id] || "Plan"} plans={scored} lang={lang} date={result.date} />
             ))}
           </ul>
           <p className="note">

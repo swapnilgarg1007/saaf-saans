@@ -144,6 +144,9 @@ def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_befor
     starts = set(range(math.ceil(window_start / 60) * 60, latest_end - duration + 1, 60))
     if window_start <= usual <= latest_end - duration:
         starts.add(usual)
+    first_left = math.ceil(window_start / 15) * 15  # the first start time still left today
+    if not_before and first_left <= latest_end - duration:
+        starts.add(first_left)
     every = [o for o in (option(s) for s in sorted(starts)) if o]
     candidates = [o for o in every if not clashes(o["_start"], duration, busy)]
     if plan.get("kind") in NON_SWAPPABLE_KINDS:
@@ -152,7 +155,7 @@ def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_befor
     usual_opt = option(usual)
 
     if not candidates:
-        if not_before and latest_end - duration < not_before:
+        if not_before and (latest_end - duration < not_before or not every):
             return {"id": plan["id"], "error": "This plan's time window has already passed today. Try planning for tomorrow."}
         if every:
             return {"id": plan["id"], "error": f"Every time in this plan's window clashes with the note \"{plan.get('note', '')}\". Widen the window or change the note."}
@@ -192,6 +195,7 @@ def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_befor
         "options": [clean(o) for o in options],
         "all_options": [clean(o) for o in candidates],
         "usual_passed": usual_passed,
+        "usual_time_gone": usual < not_before,
         "busy": [[to_hhmm(a), to_hhmm(z)] for a, z in busy],
         "note_shaped": note_shaped,
         "default": {"status": status, "start": choice["start"], "end": choice["end"],
@@ -233,10 +237,13 @@ def _template_reason(p: dict, status: str, start: str) -> str:
     if status == "kept":
         return (f"Keep {who} {p['activity'].lower()} at {start}: PM2.5 about {chosen['avg_pm2_5']:.0f} µg/m³, "
                 f"close to the cleanest time in its window.")
+    if status == "moved" and p.get("usual_time_gone"):
+        return (f"{who[0].upper() + who[1:]} usual time for {p['activity'].lower()} ({usual['start'] if usual else 'earlier'}) has already passed. "
+                f"Go at {start}: PM2.5 about {chosen['avg_pm2_5']:.0f} µg/m³, the cleanest time left in its window.")
     if status == "moved" and usual:
         drop = round(100 * (usual["avg_pm2_5"] - chosen["avg_pm2_5"]) / usual["avg_pm2_5"])
         return (f"Move {who} {p['activity'].lower()} from {usual['start']} to {start}: "
                 f"PM2.5 drops from about {usual['avg_pm2_5']:.0f} to {chosen['avg_pm2_5']:.0f} µg/m³ ({drop}% cleaner).")
     if status == "mask":
         return f"Air stays above the safe level all day (about {chosen['avg_pm2_5']:.0f} µg/m³). Wear an N95 mask for {p['activity'].lower()}."
-    return f"No safe outdoor time today (best is about {chosen['avg_pm2_5']:.0f} µg/m³). Do {p['activity'].lower()} indoors instead."
+    return f"No safe outdoor time in this plan's window (best is about {chosen['avg_pm2_5']:.0f} µg/m³). Do {p['activity'].lower()} indoors instead."

@@ -6,7 +6,7 @@ import { SpeakerIcon } from "./icons.jsx";
 let active = null;
 
 /** Plays the plan aloud with Amazon Polly and shows what is being said. */
-export default function VoiceButton({ plans, person, lang, label, className = "" }) {
+export default function VoiceButton({ plans, person, lang, date, label, className = "" }) {
   const [state, setState] = useState("idle"); // idle | loading | playing
   const [caption, setCaption] = useState(null); // { text, note }
   const audio = useRef(null);
@@ -34,7 +34,7 @@ export default function VoiceButton({ plans, person, lang, label, className = ""
     active = me.current;
     setState("loading");
     try {
-      const res = await speak(plans, person, lang);
+      const res = await speak(plans, person, lang, date);
       setCaption({ text: res.text, note: res.audio_base64 ? "" : res.error || "" });
       if (!res.audio_base64 || active !== me.current) return setState("idle");
       const a = new Audio(`data:${res.content_type || "audio/mpeg"};base64,${res.audio_base64}`);

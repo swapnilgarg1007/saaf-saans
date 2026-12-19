@@ -32,8 +32,9 @@ test("the form sends the sample request unchanged", () => {
   assert.deepEqual(buildRequest(form, dayBefore), { ...sample, replay: false });
 });
 
-test("times that have passed today are refused or trimmed", () => {
-  assert.match(validate(form, noonIST).a1, /already passed/);
+test("a passed usual time is fine if the window still has room; the window is trimmed", () => {
+  assert.equal(validate(form, noonIST).a1, undefined);
+  assert.match(validate(form, noonIST).a3, /isn't enough time left/);
   const late = { ...form, plans: [{ ...form.plans[1], usual_start: "16:00" }] };
   assert.deepEqual(validate(late, noonIST), {});
   assert.equal(buildRequest(late, noonIST).plans[0].window.earliest, "12:00");

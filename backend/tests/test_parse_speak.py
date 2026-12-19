@@ -108,10 +108,16 @@ PLANS = [
 
 def test_script_for_one_person():
     text = voice.script(PLANS, "Papa", "hi")
-    assert "Papa, आज Morning walk सुबह 7 बजे की जगह दोपहर 3 बजे कीजिए।" in text
+    assert "Papa, Morning walk सुबह 7 बजे की जगह दोपहर 3 बजे कीजिए।" in text and "आज" not in text
     assert "55 प्रतिशत" in text and "Meera" not in text
     en = voice.script(PLANS, None, "en")
-    assert "3 PM instead of 7 AM" in en and "N95" in en
+    assert "3 PM instead of 7 AM" in en and "N95" in en and "today" not in en
+
+
+def test_script_names_the_plan_day():
+    assert voice.script(PLANS, "Papa", "hi", "2026-12-19").startswith("नमस्ते! शनिवार की साफ़ साँस योजना।")
+    assert "plan for Saturday" in voice.script(PLANS, "Papa", "en", "2026-12-19")
+    assert voice.day_name("not a date", "en") == ""
 
 
 def test_speak_returns_audio(monkeypatch):

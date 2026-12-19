@@ -37,10 +37,18 @@ def _response(status: int, body: dict) -> dict:
 
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 MAX_ITEMS = 10  # keeps one request to one small model call
+MAX_NAME, MAX_ACTIVITY, MAX_NOTE = 40, 80, 300  # a little above the form's limits
+PLAN_KINDS = {"sport", "exercise", "commute", "other"}
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _is_time(value) -> bool:
     return isinstance(value, str) and bool(TIME_RE.match(value))
+
+
+def _minutes(hhmm: str) -> int:
+    h, m = hhmm.split(":")
+    return int(h) * 60 + int(m)
 
 
 def _is_number(value) -> bool:
@@ -57,26 +65,52 @@ def _validate(req) -> str | None:
     if len(req["people"]) > MAX_ITEMS or len(req["plans"]) > MAX_ITEMS:
         return f"Use at most {MAX_ITEMS} people and {MAX_ITEMS} plans."
     for person in req["people"]:
-        if not isinstance(person, dict) or not all(person.get(k) for k in ("id", "name", "type")):
+        if not isinstance(person, dict) or not all(isinstance(person.get(k), str) and person[k].strip() for k in ("id", "name", "type")):
             return "Each person needs an id, a name and a type."
         if person["type"] not in PERSON_TYPES:
             return f"Unknown person type: {person['type']}."
+        if len(person["name"]) > MAX_NAME:
+            return f"Keep names under {MAX_NAME} characters."
+    person_ids = [person["id"] for person in req["people"]]
+    if len(set(person_ids)) != len(person_ids):
+        return "Each person needs a different id."
+    plan_ids = []
     for p in req["plans"]:
         if not isinstance(p, dict):
             return "Each plan must be an object."
         if not p.get("id") or not p.get("usual_start"):
             return "Each plan needs an id and a usual_start like 07:00."
+        plan_ids.append(p["id"])
         if not _is_time(p["usual_start"]):
             return "Plan start times must look like 07:00."
+        if len(str(p.get("activity") or "")) > MAX_ACTIVITY or len(str(p.get("note") or "")) > MAX_NOTE:
+            return f"Keep activity names under {MAX_ACTIVITY} characters and notes under {MAX_NOTE}."
+        if p.get("kind", "other") not in PLAN_KINDS:
+            return "Plan kind must be sport, exercise, commute or other."
+        going = p.get("people")
+        if not isinstance(going, list) or not going:
+            return "Each plan needs at least one person going."
+        if any(pid not in person_ids for pid in going):
+            return "A plan lists someone who isn't in the family."
         duration = p.get("duration_min", 60)
         if not _is_number(duration) or not 5 <= duration <= 720:
             return "Plan duration must be between 5 and 720 minutes."
         window = p.get("window") or {}
         if not isinstance(window, dict) or not all(_is_time(v) for v in window.values()):
             return "Plan windows need times like 06:00 and 18:00."
+        if window.get("earliest") and window.get("latest"):
+            span = _minutes(window["latest"]) - _minutes(window["earliest"])
+            if span < duration:
+                return "A plan's window must start before it ends and be long enough for the plan."
+    if len(set(plan_ids)) != len(plan_ids):
+        return "Each plan needs a different id."
     loc = req.get("location") or {}
     if not isinstance(loc, dict) or not _is_number(loc.get("lat")) or not _is_number(loc.get("lon")):
         return "Location needs lat and lon."
+    if not (-90 <= loc["lat"] <= 90 and -180 <= loc["lon"] <= 180):
+        return "Location lat and lon are out of range."
+    if req.get("date") is not None and not (isinstance(req["date"], str) and DATE_RE.match(req["date"])):
+        return "Date must look like 2026-12-19."
     return None
 
 
@@ -192,7 +226,10 @@ def handle_ask(body) -> dict:
         answer = answer_question(question[:500], planned, hourly, body.get("plans") or [])
     except Exception as e:
         print(f"ask failed: {e}")
-        answer = "Sorry, I can't answer follow-up questions right now. The plan above is still valid."
+        from answers import rules_answer
+        answer = rules_answer(question[:500], planned, hourly, body.get("plans") or []) or (
+            "I can't answer that right now. Try asking about a time, like \"Can Papa go at 8?\", "
+            "or \"What's the cleanest hour?\". The plan above is still valid.")
     return _response(200, {"answer": answer})
 
 
@@ -223,7 +260,8 @@ def handle_speak(body) -> dict:
         return _response(400, {"error": err})
     lang = body.get("lang") if body.get("lang") in ("hi", "en") else "hi"
     person = body.get("person") if isinstance(body.get("person"), str) else None
-    text = voice.script(plans, person, lang)
+    date = body.get("date") if isinstance(body.get("date"), str) and DATE_RE.match(body["date"]) else None
+    text = voice.script(plans, person, lang, date)
     if not text:
         return _response(400, {"error": "No plans for that person."})
     try:

@@ -35,7 +35,12 @@ export default function App() {
     let cancelled = false;
     getShared(opening)
       .then((d) => !cancelled && setPlanned({ request: d.request, result: d.result, shared: true, expiresAt: d.expires_at }))
-      .catch((e) => !cancelled && setSharedError(e.message))
+      .catch((e) => {
+        if (cancelled) return;
+        setSharedError(e.message);
+        // Drop the broken link from the address bar so a reload doesn't show the error again.
+        window.history.replaceState(null, "", window.location.pathname);
+      })
       .finally(() => !cancelled && setOpening(null));
     return () => {
       cancelled = true;
@@ -77,7 +82,13 @@ export default function App() {
     setErrors(found);
     setFailure(null);
     if (Object.keys(found).length) {
-      requestAnimationFrame(() => formRef.current?.querySelector(".error")?.scrollIntoView({ block: "center" }));
+      requestAnimationFrame(() => {
+        const first = formRef.current?.querySelector(".error");
+        first?.scrollIntoView({ block: "center" });
+        // Put the keyboard on the first field that needs fixing.
+        const field = first?.closest("li, section, fieldset")?.querySelector("input:not([type=hidden]), select, textarea");
+        field?.focus({ preventScroll: true });
+      });
       return;
     }
     const request = { ...buildRequest(form), ...extra };

@@ -80,10 +80,11 @@ export async function parseDay(text) {
 }
 
 /** Voice briefing: { text, audio_base64, content_type, error? }. Leave out `person` for the whole family. */
-export async function speak(plans, person, lang) {
+export async function speak(plans, person, lang, date) {
   if (IS_MOCK) return (await import("./mock/index.js")).mockSpeak(person, lang);
   const body = { plans, lang };
   if (person) body.person = person;
+  if (date) body.date = date;
   return post("/speak", body);
 }
 
