@@ -3,6 +3,7 @@ import { airCategory, airColor, dropPercent } from "../lib/summary.js";
 import { calendarHref } from "../lib/calendar.js";
 import { formatTime, friendlyTimes } from "../lib/time.js";
 import { ChevronIcon } from "./icons.jsx";
+import LanguagePick from "./LanguagePick.jsx";
 import VoiceButton from "./VoiceButton.jsx";
 
 /** Usual time vs new time, as two bars: the drop is visible at a glance. */
@@ -65,7 +66,7 @@ function WhySafe({ plan }) {
   );
 }
 
-export default function PlanCard({ plan, activity, plans, lang, date, ui = "en", place = "" }) {
+export default function PlanCard({ plan, activity, plans, lang, onLang, date, ui = "en", place = "" }) {
   const tx = t(ui);
   if (plan.error) {
     return (
@@ -128,6 +129,7 @@ export default function PlanCard({ plan, activity, plans, lang, date, ui = "en",
             label={tx.playFor(plan.people[0])}
             className="voice-card"
           />
+          {onLang && <LanguagePick name={`voice-lang-${plan.id}`} lang={lang} onChange={onLang} className="segmented-light segmented-small" />}
         </div>
       )}
       {!indoors && plan.suggested_start && (

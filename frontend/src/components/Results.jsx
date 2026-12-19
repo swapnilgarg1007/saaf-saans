@@ -47,7 +47,7 @@ export default function Results({ request, result, onEdit, onShared, shared = fa
     <section aria-label="Your plans" className="plans-section">
       <ul className="cards">
         {result.plans.map((p) => (
-          <PlanCard key={p.id} plan={p} activity={names[p.id] || "Plan"} plans={scored} lang={lang} date={result.date} ui={ui} place={result.location?.name} />
+          <PlanCard key={p.id} plan={p} activity={names[p.id] || "Plan"} plans={scored} lang={lang} onLang={setLang} date={result.date} ui={ui} place={result.location?.name} />
         ))}
       </ul>
       <p className="note">

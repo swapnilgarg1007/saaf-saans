@@ -614,3 +614,7 @@ a.button-main:hover { background: var(--ink); }
 .data-source dd p { margin: 0 0 0.2rem; }
 .data-source a { display: inline-block; min-height: 28px; }
 @media (max-width: 560px) { .data-source dl > div { grid-template-columns: 1fr; gap: 0.1rem; } }
+
+/* Hindi / English beside each card's Play button */
+.voice-row .segmented-small { order: 0; }
+.segmented-light.segmented-small span { min-height: 40px; padding: 0.4rem 0.75rem; font-size: 0.95rem; }
