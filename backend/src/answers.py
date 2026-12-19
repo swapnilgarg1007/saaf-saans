@@ -6,6 +6,7 @@ Every number comes from the forecast, like the rest of the app.
 import re
 
 from planner import avg_exposure, clashes, to_hhmm, to_minutes, whole
+from relatives import not_in_plan, resolve
 from rules import MASK_ABOVE, category, verdict
 
 _TIME = re.compile(r"\b(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?(?![\d%])", re.I)
@@ -267,6 +268,10 @@ def rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[d
         return MEDICAL_ANSWER_HI if hi else MEDICAL_ANSWER
     from voice import time_hi
     plans = [p for p in planned["plans"] if "error" not in p]
+    names = [m["name"] for p in plans for m in p["people"]]
+    question, stranger = resolve(question, names)
+    if stranger and names:
+        return not_in_plan(stranger, names, hi)  # never answer with someone else's limit
     final = {p.get("id"): p for p in final_plans if isinstance(p, dict)}
     when = _find_time(question)
     plan = _find_plan(question, plans)
@@ -331,13 +336,13 @@ def rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[d
             if v == "unsafe":
                 return (f"बेहतर है नहीं। {at_hi} PM2.5 लगभग {whole(pm)} रहने का अनुमान है ({cat_hi}), जो "
                         f"{_who_hi(plan)} सीमा {limit} से ज़्यादा है। " + _plan_line(plan, chosen, best_start, best_pm, True))
-            tail_hi = "" if abs(pm - best_pm) < 3 or best_pm > limit else f" {best_hi} हवा और साफ़ है, लगभग {whole(best_pm)}।"
+            tail_hi = "" if pm - best_pm < 3 or best_pm > limit else f" {best_hi} हवा और साफ़ है, लगभग {whole(best_pm)}।"
             return (f"हाँ। {at_hi} PM2.5 लगभग {whole(pm)} रहने का अनुमान है ({cat_hi}), जो {_who_hi(plan)} "
                     f"सीमा {limit} के अंदर है।" + tail_hi + _mask_hi(pm) + _outside_window(plan, chosen, when, True))
         if v == "unsafe":
             return (f"Better not. At {at} PM2.5 is forecast at about {whole(pm)} µg/m³, which is {cat} and above "
                     f"{_who(plan)} limit of {limit}. " + _plan_line(plan, chosen, best_start, best_pm, False))
-        tail = "" if abs(pm - best_pm) < 3 or best_pm > limit else f" {clock(best_start)} is still cleaner, at about {whole(best_pm)}."
+        tail = "" if pm - best_pm < 3 or best_pm > limit else f" {clock(best_start)} is still cleaner, at about {whole(best_pm)}."
         return (f"Yes. At {at} PM2.5 is forecast at about {whole(pm)} µg/m³ ({cat}), within {_who(plan)} limit of {limit}."
                 + tail + _mask_en(pm) + _outside_window(plan, chosen, when, False))
 

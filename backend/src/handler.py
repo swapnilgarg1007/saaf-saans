@@ -293,6 +293,9 @@ def handle_ask(body) -> dict:
         except Exception as e:
             print(f"ask failed: {e}")
             answer = None
+    if not answer and re.search(r"[\u0900-\u097F]", question):
+        answer = ("मैं अभी इसका जवाब नहीं दे सकता। किसी समय के बारे में पूछिए, जैसे \"क्या पापा सुबह 8 बजे जा सकते हैं?\" "
+                  "ऊपर की योजना वैसी ही रहेगी।")
     if not answer:
         answer = ("I can't answer that right now. Try asking about a time, like \"Can Papa go at 8?\", "
                       "or \"What's the cleanest hour?\". The plan above is still valid.")
