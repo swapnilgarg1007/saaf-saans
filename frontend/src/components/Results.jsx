@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { IS_MOCK } from "../api.js";
+import { cleanestStretch } from "../lib/dayCurve.js";
+import { formatTime } from "../lib/time.js";
 import { alsoLine, forecastNotice, headline, stationLine, t } from "../lib/i18n.js";
 import AskChat from "./AskChat.jsx";
 import Face from "./Face.jsx";
 import LanguagePick from "./LanguagePick.jsx";
 import LiveText from "./LiveText.jsx";
+import MorningEmail from "./MorningEmail.jsx";
 import PlanCard from "./PlanCard.jsx";
+import RouteFinder from "./RouteFinder.jsx";
 import ShareBar from "./ShareBar.jsx";
 import Sky from "./Sky.jsx";
 import Timeline from "./Timeline.jsx";
@@ -26,6 +30,7 @@ export default function Results({ request, result, onEdit, shared = false, expir
   const notice = forecastNotice(request, result, IS_MOCK, ui);
   const scored = result.plans.filter((p) => !p.error);
   const names = Object.fromEntries(request.plans.map((p) => [p.id, p.activity]));
+  const clean = cleanestStretch(result.timeline);
   const also = alsoLine(result.plans, ui);
 
   return (
@@ -92,11 +97,13 @@ export default function Results({ request, result, onEdit, shared = false, expir
                 </div>
               )}
               {result.share_id && <ShareBar result={result} />}
+              <MorningEmail request={request} />
             </div>
           )}
         </section>
         <AskChat request={request} plans={result.plans} ui={ui} />
       </div>
+      {!shared && <RouteFinder slow={request.people.some((p) => p.type !== "healthy_adult")} when={`Best between ${formatTime(clean.start)} and ${formatTime(clean.end)}`} />}
       {tx.disclaimer && <p className="results-disclaimer">{tx.disclaimer}</p>}
     </main>
   );

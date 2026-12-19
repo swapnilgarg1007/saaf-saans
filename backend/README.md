@@ -6,7 +6,9 @@ A Python 3.12 Lambda behind an API Gateway HTTP API, deployed with the SAM CLI.
 - `forecast.py`: Open-Meteo (CAMS) forecast, plus a saved real Delhi forecast for demo replay.
 - `planner.py`: scores every start time and picks up to 3 candidate times per plan.
 - `agent.py`: a Strands agent on Amazon Nova Lite (Bedrock). It chooses among the candidates and writes one-line reasons. Every choice and number it writes is checked, and the code falls back to the rules if anything is wrong.
-- `handler.py`: the Lambda routes: `POST /plan`, `POST /ask`, `POST /parse`, `POST /speak`, `POST /listen`, `GET /station`, `GET /shared/{id}` and `GET /warm`.
+- `handler.py`: the Lambda routes: `POST /plan`, `POST /ask`, `POST /parse`, `POST /speak`, `POST /listen`, `POST /route`, `POST /family`, `POST /family/send`, `POST /family/stop`, `GET /station`, `GET /shared/{id}` and `GET /warm`. The event `{"morning": true}` sends the morning emails.
+- `routes.py`: walking and jogging loops from Amazon Location (Places and Routes), picked by fixed rules.
+- `family.py`: the morning email through Amazon SNS.
 - `text_parser.py`: plain words to people and plans (Nova Lite), with every field checked.
 - `voice.py`: the Hindi or English voice briefing. Fixed templates write the script, and Amazon Polly speaks it.
 

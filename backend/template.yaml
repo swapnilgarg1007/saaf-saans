@@ -22,6 +22,14 @@ Parameters:
     Default: "*"
     Description: Comma-separated frontend URLs allowed to call the API, e.g. your Amplify URL and http://localhost:5173.
 
+  SiteUrl:
+    Type: String
+    Default: ""
+    Description: Your site, e.g. https://main.abc123.amplifyapp.com (no slash at the end). Used for links in the morning email, and locks the map key to your site.
+
+Conditions:
+  HasSite: !Not [!Equals [!Ref SiteUrl, ""]]
+
 Globals:
   Function:
     Runtime: python3.12
@@ -52,6 +60,22 @@ Resources:
         AttributeName: expires_at
         Enabled: true
 
+  MapKey:  # the browser draws the map with this key. It can only read map tiles.
+    Type: AWS::Location::APIKey
+    Properties:
+      KeyName: !Sub "${AWS::StackName}-map"
+      NoExpiry: true
+      ForceDelete: true
+      Restrictions:
+        AllowActions: ["geo-maps:GetTile"]
+        AllowResources: [!Sub "arn:${AWS::Partition}:geo-maps:${AWS::Region}::provider/default"]
+        AllowReferers: !If [HasSite, [!Sub "${SiteUrl}/*", "http://localhost:5173/*"], !Ref "AWS::NoValue"]
+
+  MorningTopic:  # each member confirms by email first, and each message goes to one inbox
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Saaf Saans
+
   SaafSaansApi:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -79,11 +103,28 @@ Resources:
           TABLE_NAME: !Ref PlansTable
           ALLOWED_ORIGIN: !Join [",", !Ref AllowedOrigin]
           OPENAQ_API_KEY: !Ref OpenAQKey
+          MAP_KEY_NAME: !Ref MapKey
+          MORNING_TOPIC: !Ref MorningTopic
+          SITE_URL: !Ref SiteUrl
       Policies:
-        - DynamoDBWritePolicy:
+        - DynamoDBCrudPolicy:  # shared plans, and families who get the morning email
             TableName: !Ref PlansTable
-        - DynamoDBReadPolicy:  # share links read the saved plan back
-            TableName: !Ref PlansTable
+        - Statement:
+            - Effect: Allow
+              Action: ["geo-places:SearchNearby"]
+              Resource: !Sub "arn:${AWS::Partition}:geo-places:${AWS::Region}::provider/default"
+            - Effect: Allow
+              Action: ["geo-routes:CalculateRoutes"]
+              Resource: !Sub "arn:${AWS::Partition}:geo-routes:${AWS::Region}::provider/default"
+            - Effect: Allow
+              Action: ["geo:DescribeKey"]
+              Resource: !GetAtt MapKey.KeyArn
+            - Effect: Allow
+              Action: ["sns:Subscribe", "sns:Publish"]
+              Resource: !Ref MorningTopic
+            - Effect: Allow
+              Action: ["sns:Unsubscribe"]
+              Resource: "*"
         - Statement:
             - Effect: Allow
               Action:
@@ -141,6 +182,30 @@ Resources:
             ApiId: !Ref SaafSaansApi
             Path: /station
             Method: GET
+        Route:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /route
+            Method: POST
+        Family:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /family
+            Method: POST
+        FamilySend:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /family/send
+            Method: POST
+        FamilyStop:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /family/stop
+            Method: POST
         Warm:
           Type: HttpApi
           Properties:
@@ -153,6 +218,35 @@ Resources:
             Schedule: rate(5 minutes)
             Input: '{"warm": true}'
             Description: Keeps the Saaf Saans planner warm so the first request is fast
+
+  MorningFunction:  # the same code, with longer to run, once a day
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: handler.lambda_handler
+      Layers:
+        - !Ref DepsLayer
+      Description: Emails each family its plans for the day
+      Timeout: 600
+      Environment:
+        Variables:
+          USE_AGENT: "false"
+          TABLE_NAME: !Ref PlansTable
+          OPENAQ_API_KEY: !Ref OpenAQKey
+          MORNING_TOPIC: !Ref MorningTopic
+          SITE_URL: !Ref SiteUrl
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PlansTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt MorningTopic.TopicName
+      Events:
+        Morning:
+          Type: Schedule
+          Properties:
+            Schedule: cron(0 0 * * ? *)  # 5:30 AM in India
+            Input: '{"morning": true}'
+            Description: The families' morning email
 
 Outputs:
   ApiUrl:

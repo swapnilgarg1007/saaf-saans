@@ -236,3 +236,23 @@ test("words on the sky stay readable at every hour", async () => {
     assert.ok(ratio >= 3.5, `${m} min: ${ratio.toFixed(1)}`);
   }
 });
+
+test("the distance walked ignores rough readings and standing still", async () => {
+  const { addFix, along, metres, pace } = await import("../src/lib/track.js");
+  let t = { last: null, distance: 0 };
+  for (const [m, accuracy] of [[0, 5], [2, 5], [30, 5], [500, 90], [60, 5]]) t = addFix(t, { lat: 28.6 + m / 111320, lon: 77.2, accuracy });
+  assert.ok(Math.abs(t.distance - 60) < 1, String(t.distance));
+  assert.equal(pace(1000, 450), "7:30");
+  assert.equal(pace(10, 5), "–");
+  const line = [[77.2, 28.6], [77.2, 28.61]];
+  assert.ok(Math.abs(metres(line[0], along(line, 400)) - 400) < 1);
+  assert.deepEqual(along(line, 99999), line[1]);
+});
+
+test("the morning email uses a real name in place of Me, and spots a bad address", async () => {
+  const { emailRequest, listNames, looksLikeEmail } = await import("../src/lib/family.js");
+  const sent = emailRequest({ ...sample, people: [{ id: "p1", name: "Me", type: "healthy_adult" }, { id: "p2", name: "Papa", type: "elder" }] }, " Meera ");
+  assert.deepEqual(sent.people.map((p) => p.name), ["Meera", "Papa"]);
+  assert.equal(listNames(["Papa", "Aarav", "Meera"]), "Papa, Aarav and Meera");
+  assert.deepEqual(["papa@example.com", "papa@", "a b@c.com", "x@y"].map(looksLikeEmail), [true, false, false, false]);
+});

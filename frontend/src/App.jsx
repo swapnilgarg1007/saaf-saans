@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getShared, IS_MOCK, planDay, warmUp } from "./api.js";
+import { IS_MOCK, familyEmail, getShared, planDay, warmUp } from "./api.js";
 import DescribeDay from "./components/DescribeDay.jsx";
 import HowItWorks from "./components/HowItWorks.jsx";
 import OpeningScreen from "./components/OpeningScreen.jsx";
@@ -7,9 +7,11 @@ import FamilyStep from "./components/FamilyStep.jsx";
 import Footer from "./components/Footer.jsx";
 import Header from "./components/Header.jsx";
 import LocationStep from "./components/LocationStep.jsx";
+import RouteFinder from "./components/RouteFinder.jsx";
 import PlansStep, { newPlan } from "./components/PlansStep.jsx";
 import Results from "./components/Results.jsx";
 import { CITIES } from "./lib/cities.js";
+import { forgetFamily, listNames, loadFamily, saveFamily } from "./lib/family.js";
 import { buildRequest, fromParsed, REPLAY, validate } from "./lib/request.js";
 import { formatDate, istDate } from "./lib/time.js";
 import sample from "./mock/sample-request.json";
@@ -51,8 +53,10 @@ function emptyForm() {
 
 export default function App() {
   const [form, setForm] = useState(emptyForm);
+  const current = form;
   const [filled, setFilled] = useState(0); // goes up when the whole form is replaced, so finished plans show folded
   const [manual, setManual] = useState(false); // the form stays folded until the family needs it
+  const [family, setFamily] = useState(loadFamily); // who was planned for last time, on this device
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState(null);
@@ -171,11 +175,12 @@ export default function App() {
     });
   };
 
-  const submit = async (extra = {}) => {
+  const submit = async (extra = {}, form = current) => {
     const found = validate(form);
     setErrors(found);
     setFailure(null);
     if (Object.keys(found).length) {
+      setManual(true);
       requestAnimationFrame(() => {
         const first = formRef.current?.querySelector(".error");
         first?.scrollIntoView({ block: "center" });
@@ -189,6 +194,8 @@ export default function App() {
     setLoading(true);
     try {
       const result = await planDay(request);
+      saveFamily({ people: form.people, plans: form.plans, location: form.location });
+      setFamily(loadFamily());
       const shown = { request, result };
       setPlanned(shown);
       if (result.share_id && !IS_MOCK) {
@@ -203,6 +210,14 @@ export default function App() {
     } finally {
       setLoading(false);
     }
+  };
+
+  /** Last time's family, planned for tomorrow in one tap. */
+  const planAgain = () => {
+    const next = { ...form, people: family.people, plans: family.plans, location: family.location || form.location, date: istDate(1) };
+    setForm(next);
+    setFilled((n) => n + 1);
+    submit({}, next);
   };
 
   const landing = !opening && !planned;
@@ -221,6 +236,29 @@ export default function App() {
             <p className="notice opening-notice" role="alert">
               {sharedError} You can plan your own day here.
             </p>
+          )}
+          {family && (
+            <div className="welcome">
+              <p>
+                Welcome back, <b>{listNames(family.people.map((p) => (p.name.toLowerCase() === "me" ? "you" : p.name)))}</b>.
+              </p>
+              <button type="button" className="button-main" onClick={planAgain} disabled={loading}>
+                {loading ? "Reading the forecast…" : form.replay ? "Plan the day" : "Plan tomorrow"}
+              </button>
+              <button
+                type="button"
+                className="button-link"
+                onClick={() => {
+                  const mail = loadFamily()?.mail;
+                  if (mail) familyEmail("/stop", { family_id: mail.family_id }).catch(() => {}); // the emails stop too
+                  forgetFamily();
+                  setFamily(null);
+                }}
+              >
+                Forget us
+              </button>
+              <p className="note">Saved on this device only.</p>
+            </div>
           )}
           <DescribeDay onFill={fillFromText} onPlan={() => submit()} disabled={loading} text={describe} onText={setDescribe} onManual={manual ? undefined : openForm} />
         </OpeningScreen>
@@ -297,6 +335,7 @@ export default function App() {
             </form>
             </>
             )}
+            <RouteFinder slow={(family?.people || []).some((p) => p.type !== "healthy_adult")} />
             <HowItWorks />
           </main>
         )}

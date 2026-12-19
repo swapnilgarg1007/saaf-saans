@@ -168,6 +168,8 @@ button:disabled { opacity: 0.55; cursor: default; }
 .air-sky { position: absolute; left: 0; top: 0; width: 348px; height: 236px; }
 .air .air-face { position: absolute; left: 50%; top: 40px; width: 170px; height: 170px; margin-left: -85px; will-change: transform; }
 .air-face canvas, .air-ball canvas { display: block; width: 100%; height: 100%; }
+.air .air-now { position: absolute; z-index: 2; left: 14px; top: 12px; min-height: 36px; padding: 0 12px 3px; font-size: 16px; font-weight: 750; color: var(--ink); background: #fff; clip-path: var(--cut); }
+.air .air-now::after { content: ""; position: absolute; inset: -8px; }
 .air-fold { position: absolute; z-index: 2; right: 0; top: 0; width: 52px; height: 52px; display: grid; place-items: center; }
 .air-fold i { width: 16px; height: 4px; background: #fff; }
 .air-told { position: absolute; left: 20px; right: 20px; top: 246px; display: grid; grid-template-columns: 1fr auto; align-items: end; column-gap: 12px; }
@@ -196,7 +198,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .air-pill span span { font-size: 15px; line-height: 1.2; }
 .air.small { width: 252px; height: 72px; }
 .small .air-pill { display: flex; }
-.small .air-told, .small .air-slide, .small .air-who, .small .air-fold { visibility: hidden; }
+.small .air-told, .small .air-slide, .small .air-who, .small .air-now, .small .air-fold { visibility: hidden; }
 .small .air-sky { top: -70px; width: 72px; object-fit: cover; }
 .air.small .air-face { left: 6px; top: 6px; width: 60px; height: 60px; margin: 0; }
 
@@ -406,6 +408,45 @@ summary::-webkit-details-marker { display: none; }
 .pending { color: var(--soft); }
 .results-disclaimer { margin-top: 1.4rem; font-weight: 700; }
 
+/* ---------- Remembered family ---------- */
+.welcome { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.2rem; margin-top: clamp(1.2rem, 4vh, 2.2rem); font-size: 1.2rem; }
+.welcome p { flex: 1 1 100%; }
+
+/* ---------- Morning email ---------- */
+.morning { display: grid; gap: 1rem; background: var(--ice); clip-path: var(--cut-big); padding: 1.4rem 1.6rem; }
+.morning h3 { font-size: 1.35rem; font-weight: 750; line-height: 1.2; }
+.morning ul { display: grid; gap: 0.6rem; }
+.morning li { display: grid; grid-template-columns: minmax(6rem, 0.5fr) minmax(0, 1fr); gap: 0.8rem; align-items: center; }
+.morning li b { font-size: 1.1rem; overflow-wrap: anywhere; }
+.morning input { width: 100%; min-width: 0; min-height: 48px; padding: 0.5rem 0.9rem 0.3rem; border: 0; background: #fff; clip-path: var(--cut); box-shadow: inset 0 4px 0 var(--ice-edge); }
+.morning input:focus { outline: none; box-shadow: inset 0 4px 0 var(--ink), inset 0 0 0 3px var(--ink); }
+.morning-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
+.morning .button-quiet { --fill: #fff; }
+
+/* ---------- Route ---------- */
+.route { margin-top: 3.4rem; display: grid; gap: 1.6rem; }
+.route h2 { font-size: clamp(1.9rem, 4vw, 2.7rem); font-weight: 780; line-height: 1; letter-spacing: -0.02em; }
+.route-ask { display: grid; gap: 0.8rem; }
+.route-ask > p { font-size: 1.1rem; max-width: 56ch; }
+.route-ask > .note { font-size: 0.97rem; }
+.route-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 1.6rem; margin-top: 0.4rem; }
+.route-found { clip-path: var(--cut-big); background: var(--ink); color: #fff; }
+.route-map { height: clamp(320px, 50vh, 560px); background: #f1efec; color: var(--ink); font-family: inherit; }
+.route-wait { display: grid; place-items: center; font-weight: 650; }
+.route-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1rem 2.6rem; padding: 1.3rem 1.6rem 1.4rem; }
+.route-bar h3 { font-size: 1.35rem; font-weight: 750; line-height: 1.2; }
+.route-stats { display: flex; gap: 2rem; margin: 0; }
+.route-stats dd { margin: 0; font-size: 2rem; font-weight: 790; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.route-stats dt { margin-top: 0.25rem; font-size: 0.92rem; color: #e5d9ea; white-space: nowrap; }
+.route-stats div { display: grid; }
+.route-go { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.route-go :focus-visible { outline-color: #fff; }
+.button-stop { --fill: var(--scarf); --edge: #8f1229; color: #fff; }
+.button-stop:not(:disabled):hover { --fill: #b91c34; }
+.me-dot { width: 20px; height: 20px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 1px 5px rgb(0 0 0 / 0.4); }
+.me-dot::before { content: ""; position: absolute; inset: -16px; border-radius: 50%; background: rgb(26 115 232 / 0.22); animation: near 2.4s ease-out infinite; }
+@keyframes near { from { transform: scale(0.6); } 60% { transform: scale(1); opacity: 1; } to { transform: scale(1); opacity: 0; } }
+
 /* ---------- Help tour ---------- */
 .tour { position: fixed; inset: 0; z-index: 50; }
 .tour-spot { position: fixed; top: 0; left: 0; box-shadow: 0 0 0 200vmax rgb(43 18 48 / 0.6); outline: 4px solid #fff; pointer-events: none; will-change: transform; }
@@ -429,6 +470,10 @@ summary::-webkit-details-marker { display: none; }
   .results-head { grid-template-columns: auto minmax(0, 1fr); }
   .results-actions { grid-column: 1 / -1; }
   .face { width: 102px; height: 102px; align-self: start; }
+}
+@media (max-width: 800px) {
+  .route-bar { grid-template-columns: minmax(0, 1fr); gap: 1.1rem; padding: 1.2rem 1.1rem 1.3rem; }
+  .route-stats { gap: 1.6rem; }
 }
 @media (max-width: 640px) {
   .clock { --names: 0rem; }
@@ -458,7 +503,9 @@ summary::-webkit-details-marker { display: none; }
   .plan-edit { display: none; }
   .day b { display: block; }
   .submit-row { flex-direction: column; align-items: stretch; }
-  .card, .listen, .share { padding: 1.2rem 1.1rem 1rem; }
+  .card, .listen, .share, .morning { padding: 1.2rem 1.1rem; }
+  .morning li { grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+  .route-picks .button-main, .route-go .button-main { width: 100%; }
   .face { width: 68px; height: 68px; }
   .compare-row, .results[lang="hi"] .compare-row { grid-template-columns: 4rem minmax(0, 1fr) 6.8rem; font-size: 0.95rem; }
   .results[lang="hi"] .compare-row { grid-template-columns: 5.6rem minmax(0, 1fr) 6.6rem; }

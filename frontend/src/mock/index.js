@@ -41,6 +41,9 @@ const MOCK_LINES = {
 };
 
 export async function mockSpeak(person, lang = "hi") {
+  // The preview can carry real recordings from Amazon Polly.
+  const recorded = globalThis.SAAF_VOICES?.[`${lang}:${person || "all"}`];
+  if (recorded) return recorded;
   await wait(600);
   const lines = MOCK_LINES[lang] || MOCK_LINES.hi;
   const text = person ? lines[person] || Object.values(lines)[0] : Object.values(lines).join(" ");

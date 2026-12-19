@@ -19,6 +19,8 @@ const STEPS = [
   { sel: ".cards", title: "Each plan", text: "The old and new time, and the reason. Play reads one person's plan aloud. Tap Why? for the limit and other times that work." },
   { sel: ".listen", title: "Hear the plan", text: "Pick \u0939\u093f\u0902\u0926\u0940 or English and play the plan aloud, for family members who would rather listen than read." },
   { sel: ".share", title: "Send it to the family", text: "Share a link on WhatsApp. It opens on any phone, with no account, and lasts 7 days." },
+  { sel: ".morning", title: "Every morning", text: "Add an email for each person. Everyone gets the whole family\u2019s day at 5:30 AM, after confirming once." },
+  { sel: ".route", title: "Find a route", text: "A loop to walk or jog from where you are, on a map, with a blue dot that follows you." },
   { sel: ".chat", title: "Ask about this plan", text: "Ask follow-up questions, like \u201cCan Papa still go at 8?\u201d. Answers come from the same forecast." },
 ];
 

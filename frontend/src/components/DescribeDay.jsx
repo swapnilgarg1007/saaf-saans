@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { IS_MOCK, listenUrl, parseDay } from "../api.js";
-import { micSupported, startListening } from "../lib/mic.js";
+import { micSupported, startListening, wakeAudio } from "../lib/mic.js";
 import { EXAMPLE_TEXT } from "../lib/request.js";
 import { MicIcon } from "./icons.jsx";
 
@@ -49,6 +49,7 @@ export default function DescribeDay({ onFill, onPlan, disabled, text: kept = "",
   const clearState = () => setState({ busy: false, error: "", warnings: [], filled: "" });
 
   const startMic = async () => {
+    const audio = IS_MOCK ? null : wakeAudio(); // must happen inside the tap
     clearState();
     setMic({ on: false, starting: true, level: 0, left: 60, language: "" });
     before.current = text.trim() ? `${text.trim()} ` : "";
@@ -70,9 +71,10 @@ export default function DescribeDay({ onFill, onPlan, disabled, text: kept = "",
       };
       listener.current = IS_MOCK
         ? mockListening(handlers)
-        : await startListening({ url: info.url, sampleRate: info.sample_rate, maxSeconds: info.max_seconds, ...handlers });
+        : await startListening({ url: info.url, sampleRate: info.sample_rate, maxSeconds: info.max_seconds, audio, ...handlers });
       setMic((m) => (m.starting ? { ...m, on: Boolean(listener.current), starting: false, left: info.max_seconds } : m));
     } catch (e) {
+      audio?.close().catch(() => {});
       end();
       setState({ busy: false, error: e.message, warnings: [], filled: "" });
     }

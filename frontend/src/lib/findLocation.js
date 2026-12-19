@@ -1,4 +1,6 @@
+import { IS_MOCK } from "../api.js";
 import { isInIndia } from "./cities.js";
+import { along } from "./track.js";
 
 const ERRORS = {
   1: "Location permission is off. Allow it in your browser, or pick a city.",
@@ -22,4 +24,33 @@ export function findLocation() {
       { timeout: 10000, maximumAge: 600000 }
     );
   });
+}
+
+const fixOf = ({ coords }) => ({ lat: coords.latitude, lon: coords.longitude, accuracy: coords.accuracy });
+
+/** Exactly where the person is, for a route that starts at their door. Used once and not kept. */
+export async function whereAmI() {
+  if (IS_MOCK) return (await import("../mock/route.js")).HOME;
+  if (!navigator.geolocation) throw new Error("This device can't share its location.");
+  const fix = await new Promise((resolve, reject) =>
+    navigator.geolocation.getCurrentPosition((got) => resolve(fixOf(got)), (e) => reject(new Error(e.code === 1 ? "Allow location in your browser to find a route near you." : "Couldn't find where you are. Step outside or turn on GPS, then try again.")), {
+      enableHighAccuracy: true, timeout: 15000, maximumAge: 30000,
+    }),
+  );
+  if (!isInIndia(fix.lat, fix.lon)) throw new Error("Routes only cover India for now.");
+  return fix;
+}
+
+/** Follows the person as they move. Returns a function that stops. In mock mode a pretend walker goes round the route. */
+export function watchMe(onFix, onError, line) {
+  if (IS_MOCK) {
+    let gone = 0;
+    const id = setInterval(() => {
+      const [lon, lat] = along(line, (gone += 7));
+      onFix({ lat, lon, accuracy: 6 });
+    }, 700);
+    return () => clearInterval(id);
+  }
+  const id = navigator.geolocation.watchPosition((got) => onFix(fixOf(got)), (e) => e.code === 1 && onError("Location was turned off, so the dot has stopped."), { enableHighAccuracy: true, maximumAge: 2000 });
+  return () => navigator.geolocation.clearWatch(id);
 }

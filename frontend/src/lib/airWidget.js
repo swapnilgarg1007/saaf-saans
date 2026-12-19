@@ -46,6 +46,7 @@ export function mountAirWidget(root, day, { small: startSmall = false, intro = t
   root.innerHTML = `
     <canvas class="air-sky" width="${W}" height="${H}" aria-hidden="true"></canvas>
     <button class="air-face" type="button" aria-label="Poke the face"><canvas width="34" height="34"></canvas></button>
+    <button class="air-now" type="button">Now</button>
     <button class="air-fold" type="button" aria-label="Make small"><i></i></button>
     <div class="air-told"><div class="air-time"></div><div class="air-pm"><b></b><span></span></div><div class="air-word"></div></div>
     <div class="air-slide"><div class="air-bars" aria-hidden="true">${PM.slice(0, 24).map(() => `<i></i>`).join("")}</div>
@@ -64,6 +65,7 @@ export function mountAirWidget(root, day, { small: startSmall = false, intro = t
     return mix(PM[h | 0], PM[(h | 0) + 1], h % 1);
   };
 
+  const nowAt = Math.round(day.start / 15) * 15;
   let goal = calm || !intro ? best : day.start;
   let at = goal;
   input.value = goal;
@@ -185,7 +187,8 @@ export function mountAirWidget(root, day, { small: startSmall = false, intro = t
     const text = `${clock(from + t15)}|${Math.round(pm)}|${limit}`;
     if (text !== shown) {
       shown = text;
-      const word = verdictFor(pm, t15 === best, tomorrow, limit);
+      const said = verdictFor(pm, t15 === best, tomorrow, limit);
+      const word = t15 === nowAt && t15 !== best ? `Now: ${said[0].toLowerCase()}${said.slice(1)}` : said;
       timeEl.textContent = clock(from + t15);
       pmEl.textContent = Math.round(pm);
       wordEl.textContent = word;
@@ -250,6 +253,12 @@ export function mountAirWidget(root, day, { small: startSmall = false, intro = t
     if (root.classList.contains("small")) return fold(false);
     squashV += 7;
     return undefined;
+  });
+  $(".air-now").addEventListener("click", () => {
+    clearTimeout(first);
+    tour = null;
+    input.value = nowAt;
+    goal = nowAt;
   });
   $(".air-fold").addEventListener("click", () => fold(true));
   $(".air-pill").addEventListener("click", () => fold(false));

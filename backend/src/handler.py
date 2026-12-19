@@ -398,7 +398,65 @@ def handle_station(query: dict) -> dict:
     return _response(200, {"station": reading})
 
 
+def handle_route(body) -> dict:
+    """A loop to walk or jog near the person, on an Amazon Location map. The location is not stored."""
+    import routes
+    err = routes.validate(body)
+    if err:
+        return _response(400, {"error": err})
+    try:
+        found = routes.suggest(float(body["lat"]), float(body["lon"]), body["mode"], int(body["minutes"]), body.get("slow") is True)
+        return _response(200, {"routes": found, "style": routes.map_style()})
+    except routes.NoRoute:
+        return _response(404, {"error": "No walking route found near you. Try a different length."})
+    except Exception as e:
+        print(f"route failed: {type(e).__name__}")
+        return _response(503, {"error": "Routes aren't available right now. Please try again in a minute."})
+
+
+def _rules_plan(req: dict) -> dict:
+    """A plan from the fixed rules alone, for the morning email."""
+    import voice
+    loc, _, date, source, planned = _prepare(req)
+    plans = fallback_decisions(planned)
+    for p in plans:
+        if "error" not in p:
+            p["line_hi"] = voice.line_for(p, "hi")
+    return {"date": date, "location": loc, "timeline": planned["timeline"], "plans": plans,
+            "source": source, "disclaimer": DISCLAIMER, "agent_used": False}
+
+
+def handle_family(path: str, body) -> dict:
+    """POST /family turns the morning email on (or updates it), /family/send sends today's now, /family/stop ends it."""
+    import family
+    if not isinstance(body, dict):
+        return _response(400, {"error": "Body must be a JSON object."})
+    if not family.ready():
+        return _response(503, {"error": "The morning email isn't set up yet."})
+    try:
+        if path.endswith("/stop"):
+            family.stop(body.get("family_id"))
+            return _response(200, {"stopped": True})
+        if path.endswith("/send"):
+            err = family.send_now(body.get("family_id"), _rules_plan, _save)
+            return _response(409 if err else 200, {"error": err} if err else {"sent": True})
+        req = body.get("request") or {}
+        err = _validate(req)
+        emails = family.clean_emails(body.get("emails"))
+        if err or not emails:
+            return _response(400, {"error": err or f"Enter up to {family.MAX_EMAILS} email addresses, like papa@example.com."})
+        got = family.join(req, emails, body.get("family_id"))
+        return _response(409 if "error" in got else 200, got)
+    except ForecastUnavailable:
+        return _response(503, {"error": FORECAST_DOWN, "code": "forecast_unavailable"})
+    except Exception as e:
+        print(f"family failed: {type(e).__name__}")
+        return _response(503, {"error": "The morning email isn't available right now. Please try again in a minute."})
+
+
 def lambda_handler(event, context):
+    if isinstance(event, dict) and event.get("morning"):
+        return _route(event)  # an error here makes EventBridge try again
     try:
         return _route(event)
     except (TypeError, ValueError, KeyError, AttributeError, IndexError) as e:
@@ -414,6 +472,9 @@ def _route(event):
         raise TypeError("event must be an object")
     if event.get("warm"):  # the 5-minute EventBridge schedule
         return handle_warm()
+    if event.get("morning"):  # the EventBridge schedule at 5:30 AM in India
+        import family
+        return family.send_all(_rules_plan, _save)
     http = (event.get("requestContext") or {}).get("http") or {}
     method = http.get("method", event.get("httpMethod", "POST"))
     path = event.get("rawPath") or event.get("path") or "/plan"
@@ -441,4 +502,8 @@ def _route(event):
         return handle_listen(body)
     if path.endswith("/plan"):
         return handle_plan(body)
+    if path.endswith("/route"):
+        return handle_route(body)
+    if path.endswith(("/family", "/family/send", "/family/stop")):
+        return handle_family(path, body)
     return _response(404, {"error": "Not found"})

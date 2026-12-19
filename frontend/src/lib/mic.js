@@ -35,18 +35,59 @@ export function micSupported() {
   );
 }
 
+/** Call this straight from the tap. Phones keep audio asleep if it starts later, after a wait. */
+export function wakeAudio() {
+  try {
+    const ctx = new AudioContext();
+    ctx.resume?.().catch(() => {});
+    return ctx;
+  } catch {
+    return null;
+  }
+}
+
+const CONNECT_MS = 6000;
+
+/** Some campus and office networks block Transcribe's port. The browser's own speech recognition is the way round. */
+function browserListening({ onText, onError, onEnd }) {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) return null;
+  const ear = new Recognition();
+  let final = "";
+  ear.lang = "en-IN";
+  ear.continuous = true;
+  ear.interimResults = true;
+  ear.onresult = (e) => {
+    let partial = "";
+    final = "";
+    for (const r of e.results) {
+      if (r.isFinal) final = `${final} ${r[0].transcript}`.trim();
+      else partial += r[0].transcript;
+    }
+    onText?.({ final, partial, language: "" });
+  };
+  ear.onerror = (e) => e.error !== "aborted" && onError?.(e.error === "no-speech" ? "We didn't hear anything. Tap Speak and try again." : "Couldn't start voice input. Please type instead.");
+  ear.onend = () => onEnd?.(final);
+  try {
+    ear.start();
+  } catch {
+    return null;
+  }
+  return { stop: () => ear.stop() };
+}
+
 /**
  * Stream the microphone to Amazon Transcribe and report text as it arrives.
  * onText({ final, partial, language }): final is everything settled so far, partial is the words still
  * changing, and language is what Transcribe identified ("en-IN" or "hi-IN"), once it knows.
  * Returns { stop() } — stop() ends the audio and lets Transcribe send its last words.
  */
-export async function startListening({ url, sampleRate = 16000, maxSeconds = 60, onText, onLevel, onError, onEnd }) {
+export async function startListening({ url, sampleRate = 16000, maxSeconds = 60, audio = null, onText, onLevel, onError, onEnd }) {
   let finished = false;
   let finalText = "";
   let language = "";
   let stream;
-  let ctx;
+  let ctx = audio;
   let ws;
   let timer;
 
@@ -83,7 +124,9 @@ export async function startListening({ url, sampleRate = 16000, maxSeconds = 60,
   const opened = new Promise((resolve, reject) => {
     ws.onopen = resolve;
     ws.onerror = () => reject(new Error("socket"));
+    setTimeout(() => reject(new Error("slow")), CONNECT_MS);
   });
+  opened.catch(() => {}); // handled below, once the microphone is ready
 
   ws.onmessage = (event) => {
     let msg;
@@ -114,15 +157,22 @@ export async function startListening({ url, sampleRate = 16000, maxSeconds = 60,
     }
     onText?.({ final: finalText, partial, language });
   };
-  ws.onclose = () => finish();
-
   try {
-    ctx = new AudioContext();
+    ctx ||= new AudioContext();
+    if (ctx.state === "suspended") await Promise.race([ctx.resume(), opened.then(() => new Promise((go) => setTimeout(go, 1000)))]);
     const workletUrl = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }));
     await ctx.audioWorklet.addModule(workletUrl);
     URL.revokeObjectURL(workletUrl);
     await opened;
+    if (ws.readyState !== 1) throw new Error("closed");
+    ws.onclose = () => finish();
   } catch {
+    cleanup();
+    ws.onclose = null;
+    ws.onerror = null;
+    ws.close();
+    const other = browserListening({ onText, onError, onEnd });
+    if (other) return other;
     finish("Couldn't start voice input. Check your connection, or type instead.");
     return { stop() {} };
   }

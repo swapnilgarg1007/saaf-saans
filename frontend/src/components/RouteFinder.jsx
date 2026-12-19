@@ -1,0 +1,150 @@
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { findRoutes, IS_MOCK } from "../api.js";
+import { watchMe, whereAmI } from "../lib/findLocation.js";
+import { addFix, clock, km, pace } from "../lib/track.js";
+
+const RouteMap = lazy(() => import("./RouteMap.jsx"));
+const MODES = [["walk", "Walk"], ["jog", "Jog"]];
+const LENGTHS = [15, 30, 45];
+
+function Pick({ label, options, value, onChange, disabled }) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => (
+        <label key={v}>
+          <input type="radio" name={label} checked={value === v} disabled={disabled} onChange={() => onChange(v)} />
+          <span>{text}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** A loop to walk or jog from where you are. `slow` is for a child, an elder or someone with asthma. */
+export default function RouteFinder({ slow = false, when = "" }) {
+  const [mode, setMode] = useState("walk");
+  const [minutes, setMinutes] = useState(30);
+  const [state, setState] = useState({ busy: "", error: "" });
+  const [found, setFound] = useState(null); // { routes, style }
+  const [pick, setPick] = useState(0);
+  const [me, setMe] = useState(null);
+  const [going, setGoing] = useState(null); // { began, track, done? }
+  const [, tick] = useState(0);
+  const stopWatch = useRef(null);
+  const wake = useRef(null);
+
+  const quiet = () => {
+    stopWatch.current?.();
+    stopWatch.current = null;
+    wake.current?.release?.().catch(() => {});
+    wake.current = null;
+  };
+  useEffect(() => quiet, []);
+  const moving = going && !going.done;
+  useEffect(() => {
+    if (!moving) return undefined;
+    const id = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [moving]);
+
+  const find = async () => {
+    quiet();
+    setGoing(null);
+    setState({ busy: "Finding you…", error: "" });
+    try {
+      const at = await whereAmI();
+      setState({ busy: "Looking for parks and quiet streets…", error: "" });
+      const got = await findRoutes({ lat: at.lat, lon: at.lon, mode, minutes, slow });
+      setMe(at);
+      setFound(got);
+      setPick(0);
+      setState({ busy: "", error: "" });
+    } catch (e) {
+      setState({ busy: "", error: e.message });
+    }
+  };
+
+  const start = () => {
+    const line = found.routes[pick].line;
+    setGoing({ began: Date.now(), track: { last: null, distance: 0 } });
+    navigator.wakeLock?.request?.("screen").then((l) => (wake.current = l), () => {}); // keep the map lit while walking
+    stopWatch.current = watchMe(
+      (fix) => {
+        setMe(fix);
+        setGoing((g) => (g && !g.done ? { ...g, track: addFix(g.track, fix) } : g));
+      },
+      (message) => setState({ busy: "", error: message }),
+      line,
+    );
+  };
+  const finish = () => {
+    quiet();
+    setGoing((g) => ({ ...g, done: (Date.now() - g.began) / 1000 }));
+  };
+
+  const route = found?.routes[pick];
+  const seconds = going ? (going.done ?? (Date.now() - going.began) / 1000) : 0;
+  const stats = !route
+    ? []
+    : going
+      ? [[km(going.track.distance), "km"], [clock(seconds), "time"], [pace(going.track.distance, seconds), "min per km"]]
+      : [[km(route.distance_m), "km"], [route.minutes, "min"], ...(route.main_road_pct === null ? [] : [[`${route.main_road_pct}%`, "on main roads"]])];
+
+  return (
+    <section className="route" aria-labelledby="route-title">
+      <div className="route-ask">
+        <h2 id="route-title">Find a route near you</h2>
+        <p>A loop from where you are, through a park if there's one close by, keeping off main roads where it can.</p>
+        <div className="route-picks">
+          <Pick label="Walk or jog" options={MODES} value={mode} onChange={setMode} disabled={Boolean(state.busy || moving)} />
+          <Pick label="How long" options={LENGTHS.map((m) => [m, `${m} min`])} value={minutes} onChange={setMinutes} disabled={Boolean(state.busy || moving)} />
+          <button type="button" className="button-main" onClick={find} disabled={Boolean(state.busy || moving)}>
+            {state.busy || (found ? "Find again" : "Find a route")}
+          </button>
+        </div>
+        <p className="note">{IS_MOCK ? "This preview draws a made-up neighbourhood, and the dot moves faster than you would. The real one starts where you are, on Amazon's map." : "Uses your location once to find the route. We don't store it."}</p>
+        {state.error && <p className="error" role="alert">{state.error}</p>}
+      </div>
+      {route && (
+        <div className="route-found">
+          <Suspense fallback={<div className="route-map route-wait" role="status">Loading the map…</div>}>
+            <RouteMap mapStyle={found.style} line={route.line} me={me} following={Boolean(moving)} />
+          </Suspense>
+          <div className="route-bar">
+            <div>
+              <h3>{going?.done ? "Done. Well walked!" : route.name}</h3>
+              {!going && when && <p>{when}</p>}
+            </div>
+            <dl className="route-stats">
+              {stats.map(([value, label]) => (
+                <div key={label}>
+                  <dd>{value}</dd>
+                  <dt>{label}</dt>
+                </div>
+              ))}
+            </dl>
+            <div className="route-go">
+              {moving ? (
+                <button type="button" className="button-main button-stop" onClick={finish}>Finish</button>
+              ) : (
+                <button type="button" className="button-main" onClick={start}>{going ? "Start again" : "Start"}</button>
+              )}
+              {!moving && found.routes.length > 1 && (
+                <button
+                  type="button"
+                  className="button-quiet"
+                  onClick={() => {
+                    setGoing(null);
+                    setPick((pick + 1) % found.routes.length);
+                  }}
+                >
+                  Another route
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

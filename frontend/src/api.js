@@ -31,9 +31,9 @@ async function post(path, body) {
     }
     throw new ApiError("Can't reach the planner. Check your internet connection and try again.");
   }
-  if (response.status === 400 && data?.error) throw new ApiError(data.error);
+  if ([400, 404, 409].includes(response.status) && data?.error) throw new ApiError(data.error);
   if (response.status === 503 && data?.code === "forecast_unavailable") throw new ApiError(data.error);
-  if (response.status === 429) throw new ApiError("Too many requests right now. Wait a minute and try again.");
+  if (response.status === 429) throw new ApiError(data?.error || "Too many requests right now. Wait a minute and try again.");
   if (!response.ok || !data) throw new ApiError("The planner had a problem and didn't finish.", { retryWithoutAgent: true });
   return data;
 }
@@ -123,4 +123,32 @@ export async function ask(request, plans, question) {
   if (IS_MOCK) return (await import("./mock/index.js")).mockAsk(question);
   const { answer } = await post("/ask", { request, plans, question });
   return answer;
+}
+
+/** Loops near a place: { routes, style }. `style` is the Amazon Location map for the browser. */
+export async function findRoutes(want) {
+  if (IS_MOCK) {
+    const [{ sampleRoutes }, { metres }] = await Promise.all([import("./mock/route.js"), import("./lib/track.js")]);
+    return sampleRoutes(want, metres);
+  }
+  let found;
+  try {
+    found = await post("/route", want);
+  } catch (e) {
+    if (e.retryWithoutAgent) throw new ApiError("Routes aren't available right now. Please try again in a minute.");
+    throw e;
+  }
+  if (!found.style) throw new ApiError("The map isn't set up yet.");
+  return found;
+}
+
+/** The family's morning email: "" turns it on or changes it, "/send" sends today's now, "/stop" ends it. */
+export async function familyEmail(action, body) {
+  if (IS_MOCK) return { family_id: "sample" };
+  try {
+    return await post(`/family${action}`, body);
+  } catch (e) {
+    if (e.retryWithoutAgent) throw new ApiError("The morning email isn't available right now. Please try again in a minute.");
+    throw e;
+  }
 }

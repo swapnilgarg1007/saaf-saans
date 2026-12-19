@@ -15,6 +15,7 @@
   "dependencies": {
     "@fontsource-variable/anek-latin": "^5.3.1",
     "@fontsource/anek-devanagari": "^5.3.1",
+    "maplibre-gl": "5.24.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

@@ -29,6 +29,9 @@ The air changes a lot within one day. In the forecast issued on 18 December 2026
 - **Works around real life.** School and office hours in a note are kept free. If no hour is safe, it suggests doing the activity indoors. A commute moves to the cleanest time it can (up to an hour either way), with an N95. Anyone going out when PM2.5 is above 90 is told to wear an N95, even if that's within their own limit.
 - **Speaks to the people at risk.** Amazon Polly reads each person's plan aloud in **Hindi** or English, with captions. One language switch sets every Play button.
 - **Shares on WhatsApp.** A link that works for 7 days lets Papa open the plan on his own phone. A shared plan opens in **Hindi** (with a switch to English), with one big **Play** button at the top and another on each person's plan.
+- **Remembers the family.** The people and plans stay on that device, so the next day is one tap: **Plan tomorrow**. **Forget us** clears it and stops the emails.
+- **Emails everyone in the morning.** Add an address for each person and the whole family's day arrives at 5:30 AM: each plan, its time and its PM2.5. Each person confirms once from their own inbox, and every email has an unsubscribe link.
+- **Finds a route near you.** Pick a walk or a jog and 15, 30 or 45 minutes. It draws a loop on an Amazon Location map, through a park if one is close and off main roads where it can. Press **Start** and a blue dot follows you, with distance, time and pace.
 - **Answers follow-ups, in English or Hindi.** "Can Papa still go at 8?" or *"क्या आरव शाम 6 बजे खेल सकता है?"* is answered from the same forecast, with real numbers, in the language it was asked. It also answers "in the evening" or "tonight" from the rules, understands "now" and "noon", knows when a time has already passed or clashes with school, never contradicts the plan on a bad day, and sends questions about symptoms or medicines to a doctor.
 - **Easy to learn.** The **Help** button walks through each part of the page, on phones and computers.
 
@@ -48,7 +51,7 @@ Add [`?demo`](https://main.d2lukrq7qaq2tq.amplifyapp.com/?demo) to the address t
 
 ```mermaid
 flowchart LR
-  B["Family's browser<br/>React on AWS Amplify"] -->|"/plan /parse /speak /ask /listen<br/>/station /shared/{id}"| G["Amazon API Gateway<br/>HTTP API, rate-limited"]
+  B["Family's browser<br/>React on AWS Amplify"] -->|"/plan /parse /speak /ask /listen<br/>/station /route /family /shared/{id}"| G["Amazon API Gateway<br/>HTTP API, rate-limited"]
   B <-->|"microphone audio, live words<br/>(signed WebSocket from /listen)"| T["Amazon Transcribe<br/>streaming, en-IN / hi-IN"]
   G --> L["AWS Lambda<br/>Python 3.12"]
   L -->|"hourly PM2.5"| O[("Open-Meteo<br/>CAMS forecast")]
@@ -59,6 +62,9 @@ flowchart LR
   L -->|"Hindi or English speech"| P["Amazon Polly"]
   L <-->|"share links, 7-day expiry"| D[("Amazon DynamoDB")]
   E["Amazon EventBridge<br/>every 5 minutes"] -->|"keep warm"| L
+  E2["Amazon EventBridge<br/>5:30 AM daily"] --> M["AWS Lambda<br/>morning email"] -->|"each family's plan"| S["Amazon SNS<br/>email"]
+  L -->|"parks and walking loops"| W["Amazon Location<br/>Places and Routes"]
+  B -->|"map tiles"| W
 ```
 
 1. **Read the forecast.** Hourly PM2.5 for the city from the Copernicus (CAMS) model, through Open-Meteo. If a station within 25 km has a reading from the last 3 hours that is higher than the model, the forecast is raised, by at most 1.8 times. The correction fades over about 6 hours, because this morning's reading says little about tomorrow afternoon.
@@ -75,10 +81,12 @@ flowchart LR
 | **Strands Agents** (AWS open source) | The agent framework: structured output for plans and a `check_time` tool for follow-up questions |
 | **Amazon Polly** | Hindi and English voice briefings (Kajal neural voice, Aditi as fallback) |
 | **Amazon Transcribe** (streaming) | Voice input in Indian English or Hindi: the browser streams the microphone over a short-lived WebSocket URL signed by the Lambda, and words appear as you speak |
-| **AWS Lambda** | Runs the whole backend: forecast, rules, agent, voice, sharing |
+| **Amazon Location Service** | Map tiles, parks nearby (Places) and walking loops (Routes). Fixed rules pick the loop: length, a park, and the share on main roads |
+| **Amazon SNS** | The morning email, with its own confirm and unsubscribe links. One topic, filtered so each message reaches one inbox |
+| **AWS Lambda** | Runs the whole backend: forecast, rules, agent, voice, sharing, routes, morning email |
 | **Amazon API Gateway** (HTTP API) | Public API with CORS and rate limits that slow down Bedrock spending |
-| **Amazon DynamoDB** | Stores shared plans, deleted automatically after 7 days (TTL) |
-| **Amazon EventBridge** | Warms the Lambda every 5 minutes, so the first request is fast |
+| **Amazon DynamoDB** | Stores shared plans for 7 days, and families with a morning email for 60 (TTL) |
+| **Amazon EventBridge** | Sends the morning emails at 5:30 AM, and warms the Lambda every 5 minutes so the first request is fast |
 | **AWS Amplify Hosting** | Builds and hosts the React app from GitHub on every push |
 | **AWS SAM** (AWS open source) | Infrastructure as code: `backend/template.yaml` |
 
@@ -100,12 +108,14 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **No medical advice.** Questions about medicines, inhalers or symptoms ("Papa is coughing, can he walk at 3?"), in English or Hindi, get "ask a doctor" instead of an answer.
 - **The API refuses bad requests,** such as a time window that ends before it starts, a plan with nobody going, an impossible location, or fields of the wrong type. Malformed requests get a 400, never a crash, and voice text has the same length limits as the form.
 
-Each of these has a test. There are 155 backend tests in `backend/tests` and 27 frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 166 backend tests in `backend/tests` and 29 frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 
 - No accounts and no login. Names can be nicknames.
-- Plans, names and health tags are stored only so a share link works, and **DynamoDB deletes them after 7 days**.
+- Plans, names and health tags are stored only so a share link works, and **DynamoDB deletes them after 7 days**. If you turn on the morning email, the plans and addresses are kept until you stop it, or for 60 days.
+- The morning email lists names, plans and times, not health conditions. Its link opens the same shared plan as WhatsApp.
+- Your exact location is used once, to find a route. It isn't stored or logged.
 - The API is rate-limited (5 requests per second, bursts of 10). That slows Bedrock spending down but doesn't cap it.
 - At demo scale it costs a few cents a day.
 
@@ -120,6 +130,8 @@ We compared the app with official readings for Delhi on 19 December 2026:
 ## Limitations
 
 - The forecast is a global model (about 45 km grid, 3-hourly steps). It's good at *when* the air is cleanest in a day, and can be off on the exact value, especially at morning peaks. The station check helps with the next few hours, not with a plan for tomorrow, and some places have no station with a fresh reading.
+- A route is chosen for its length, a park and quieter roads. The forecast is far too coarse to say one street is cleaner than the next, so the app doesn't.
+- The morning email is capped at 200 new addresses a day, and SNS allows 200 filtered subscribers on a topic by default.
 - It covers India only, because times are planned in India time.
 - It's guidance based on a model forecast, not medical advice.
 
@@ -170,8 +182,9 @@ cd ..\frontend;  npm test;  npm run build
 2. Frontend: create an Amplify app from this repo, tick **monorepo**, set the app root to `frontend`, and set `VITE_API_URL` to the `ApiUrl` output.
 3. Lock the API to your site:
    ```powershell
-   sam deploy --parameter-overrides "AllowedOrigin='https://<your-app>.amplifyapp.com,http://localhost:5173'"
+   sam deploy --parameter-overrides "AllowedOrigin='https://<your-app>.amplifyapp.com,http://localhost:5173' SiteUrl=https://<your-app>.amplifyapp.com"
    ```
+   `SiteUrl` also locks the map key to your site and adds a link to the morning email.
 
 `backend/README.md` documents the API.
 
