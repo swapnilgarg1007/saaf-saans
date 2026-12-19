@@ -284,7 +284,8 @@ details b { min-width: 11.500rem; font-weight: 600; }
 .listen .caption p { color: #f1f5f8; }
 .listen .caption .note { color: #c9d6df; }
 .listen .button-voice { background: #fff; color: var(--night); border-color: #fff; }
-.listen .button-voice.playing { background: var(--clear); }
+.listen .button-voice.playing,
+.listen .button-voice.playing:not(:disabled):hover { background: var(--clear); color: var(--night); }
 .listen :focus-visible { outline-color: #fff; }
 
 .button-voice {
@@ -293,7 +294,8 @@ details b { min-width: 11.500rem; font-weight: 600; }
   background: var(--clear); color: var(--night); font-weight: 650;
 }
 .button-voice:not(:disabled):hover { background: var(--haze); }
-.button-voice.playing { background: var(--night); color: #fff; }
+.button-voice.playing,
+.button-voice.playing:not(:disabled):hover { background: var(--night); color: #fff; }
 .voice-card { margin-top: 0.3rem; }
 .caption { margin-top: 0.55rem; border-left: 3px solid var(--line); padding-left: 0.75rem; display: grid; gap: 0.2rem; max-width: 52ch; }
 .caption p { font-size: 1.02rem; line-height: 1.5; }
