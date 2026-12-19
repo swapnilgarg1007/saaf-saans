@@ -207,6 +207,34 @@ test("the widget points at the cleanest daylight hour left, and never calls bad 
   assert.equal(bad.fits, false);
   assert.equal(verdictFor(101, true, false), "Stay in, or wear an N95");
   assert.equal(verdictFor(62, true, false), "Cleanest hour, still smoggy");
-  assert.equal(verdictFor(60, false, false), "Good for everyone");
+  assert.equal(verdictFor(60, false, false), "Good for children and elders");
+  // An adult's limit is 120, and above 90 everyone outdoors wears an N95.
+  assert.equal(verdictFor(80, false, false), "Better to wait");
+  assert.equal(verdictFor(80, false, false, 120), "Okay for adults");
+  assert.equal(verdictFor(95, false, false, 120), "Go with an N95");
+  assert.equal(verdictFor(130, false, false, 120), "Stay in");
   assert.equal(widgetDay(OPENING_HOURS.map(() => null), 0, 0), null);
+});
+
+test("the widget uses the backend's two limits", async () => {
+  const { ADULT_LIMIT, LIMIT, MASK } = await import("../src/lib/pixels.js");
+  assert.deepEqual([LIMIT, ADULT_LIMIT], [LIMITS.child, LIMITS.healthy_adult]);
+  assert.equal(LIMITS.elder, LIMIT);
+  assert.equal(LIMITS.asthma_heart, LIMIT);
+  assert.match(readFileSync(new URL("../../backend/src/rules.py", import.meta.url), "utf8"), new RegExp(`MASK_ABOVE = ${MASK}\\b`));
+});
+
+test("words on the sky stay readable at every hour, in clean air and in smog", async () => {
+  const { skyLight } = await import("../src/lib/skyLight.js");
+  const { mix3 } = await import("../src/lib/pixels.js");
+  const lum = (c) => c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  for (let m = 0; m < 1440; m += 5) {
+    for (const pm of [40, 95]) {
+      const l = skyLight(m, pm);
+      const ink = lum([1, 3, 5].map((i) => parseInt(l.ink.slice(i, i + 2), 16)));
+      const back = lum(mix3(l.top, l.low, 0.35));
+      const ratio = (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05);
+      assert.ok(ratio >= 3.5, `${m} min at ${pm}: ${ratio.toFixed(1)}`);
+    }
+  }
 });

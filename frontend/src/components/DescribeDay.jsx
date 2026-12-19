@@ -145,7 +145,7 @@ export default function DescribeDay({ onFill, onPlan, disabled, text: kept = "",
       <p className="describe-hint">
         {canSpeak ? "Type it, or speak in English or Hindi. " : ""}Mention health conditions and fixed times like school.
       </p>
-      <div data-snow className={`composer ${listening ? "is-listening" : ""}`}>
+      <div data-haze className={`composer ${listening ? "is-listening" : ""}`}>
       <textarea
         id="describe-text"
         rows={2}

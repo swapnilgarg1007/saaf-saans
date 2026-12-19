@@ -1,10 +1,10 @@
-import { airRamp, clamp, css, LIMIT, MASK, mix, mix3, moodOf, paintFace, ramp, still } from "./pixels.js";
+import { ADULT_LIMIT, airRamp, clamp, css, LIMIT, MASK, mix, mix3, moodOf, paintFace, ramp, still } from "./pixels.js";
 import { formatTime, toHHMM } from "./time.js";
 
 const W = 87;
 const H = 59;
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
-const daySky = ramp([[38, "#2b94e6"], [60, "#6aa9c9"], [78, "#c9975f"], [98, "#9c5f66"]]);
+const daySky = ramp([[38, "#12a596"], [60, "#6fae97"], [78, "#c9975f"], [98, "#9c5f66"]]);
 const clock = (m) => formatTime(toHHMM(m % 1440));
 
 /**
@@ -26,16 +26,20 @@ export function widgetDay(hours, from, now) {
   return { pm: [...pm, next], from, start: now - from, best: best * 60, bestPm: pm[best], fits: pm[best] <= LIMIT, tomorrow: from + best * 60 >= 1440 };
 }
 
-export function verdictFor(pm, isBest, tomorrow) {
-  if (pm > MASK) return "Stay in, or wear an N95";
-  if (pm > LIMIT) return isBest ? "Cleanest hour, still smoggy" : "Better to wait";
-  if (!isBest) return "Good for everyone";
-  return tomorrow ? "Best time, tomorrow" : "The best time to go out";
+/** The same words the planner's rules would give, for a child or elder (60) or a healthy adult (120). */
+export function verdictFor(pm, isBest, tomorrow, limit = LIMIT) {
+  const adult = limit === ADULT_LIMIT;
+  if (pm > limit && (adult || pm <= MASK)) return isBest ? "Cleanest hour, still smoggy" : adult ? "Stay in" : "Better to wait";
+  if (pm > MASK) return adult ? "Go with an N95" : "Stay in, or wear an N95";
+  if (isBest) return tomorrow ? "Best time, tomorrow" : "The best time to go out";
+  if (!adult) return "Good for children and elders";
+  return pm <= LIMIT ? "Good for adults" : "Okay for adults";
 }
 
 /** Draws the widget into `root` and returns a function that removes it. */
-export function mountAirWidget(root, day, { small: startSmall = false } = {}) {
+export function mountAirWidget(root, day, { small: startSmall = false, intro = true, adult = false, onAdult, onMove } = {}) {
   const { pm: PM, from, best, bestPm, fits, tomorrow } = day;
+  let limit = adult ? ADULT_LIMIT : LIMIT;
   const calm = still();
   const marks = [0, 6, 12, 18, 24].map((i) => `<span>${clock(from + i * 60)}</span>`).join("");
   root.innerHTML = `
@@ -43,9 +47,10 @@ export function mountAirWidget(root, day, { small: startSmall = false } = {}) {
     <button class="air-face" type="button" aria-label="Poke the face"><canvas width="34" height="34"></canvas></button>
     <button class="air-fold" type="button" aria-label="Make small"><i></i></button>
     <div class="air-told"><div class="air-time"></div><div class="air-pm"><b></b>PM2.5</div><div class="air-word"></div></div>
-    <div class="air-slide"><div class="air-bars" aria-hidden="true">${PM.slice(0, 24).map((v) => `<i class="${v <= LIMIT ? "ok" : ""}" style="--b:${css(airRamp(v))}"></i>`).join("")}</div>
+    <div class="air-slide"><div class="air-bars" aria-hidden="true">${PM.slice(0, 24).map((v) => `<i style="--b:${css(airRamp(v))}"></i>`).join("")}</div>
       <input type="range" min="0" max="1425" step="15" aria-label="Time of day">
       <div class="air-ball"><canvas width="11" height="11"></canvas></div><div class="air-hours" aria-hidden="true">${marks}</div></div>
+    <div class="air-who" role="group" aria-label="Who is going out"><button type="button">Child, elder or asthma</button><button type="button">Adult</button></div>
     <button class="air-pill" type="button"><span><b>${fits ? "Go out" : "Cleanest"} at ${clock(from + best)}</b><span>${Math.round(bestPm)} PM2.5${tomorrow ? ", tomorrow" : ""}</span></span></button>`;
   const $ = (s) => root.querySelector(s);
   const sky = $(".air-sky").getContext("2d");
@@ -58,14 +63,16 @@ export function mountAirWidget(root, day, { small: startSmall = false } = {}) {
     return mix(PM[h | 0], PM[(h | 0) + 1], h % 1);
   };
 
-  let goal = calm ? best : day.start;
+  let goal = calm || !intro ? best : day.start;
   let at = goal;
   input.value = goal;
   let tour = null;
   let [squash, squashV, tilt, hop, hopV, wide, frame, prev] = [0, 0, 0, 0, 0, 80, 0, 0];
   let [running, seen, mood, painted, shown] = [false, false, "", -1, ""];
   let puffs = [];
-  const flakes = Array.from({ length: 40 }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 5 + Math.random() * 9, s: Math.random() * 7, big: Math.random() < 0.2 }));
+  const bars = [...root.querySelectorAll(".air-bars i")];
+  const whoButtons = [...root.querySelectorAll(".air-who button")];
+  const soot = Array.from({ length: 46 }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 5 + Math.random() * 9, s: Math.random() * 7, big: Math.random() < 0.2 }));
 
   const paintSky = (t, pm) => {
     const light = clamp(Math.min((t - 360) / 110, (1120 - t) / 110));
@@ -117,7 +124,7 @@ export function mountAirWidget(root, day, { small: startSmall = false } = {}) {
 
     const pm = pmAt(at);
     const speed = (at - was) / dt;
-    const m = moodOf(pm);
+    const m = moodOf(pm, limit);
     if (m !== mood) {
       if (m === "grin" && !calm) hopV = 190; // a hop when the air turns clean
       else squashV += 3;
@@ -134,7 +141,7 @@ export function mountAirWidget(root, day, { small: startSmall = false } = {}) {
     }
     const s = clamp(squash, -0.25, 0.25);
     if (!calm) face.style.transform = `translate3d(0,${-hop * (root.classList.contains("small") ? 0.2 : 1)}px,0) rotate(${tilt.toFixed(2)}deg) scale(${(1 + s).toFixed(3)},${(1 - s).toFixed(3)})`;
-    paintFace(faceCtx, m, pm, clamp((at - 720) / 500, -1, 1), frame);
+    paintFace(faceCtx, m, pm, clamp((at - 720) / 500, -1, 1), frame, limit === LIMIT);
     paintBall(pm);
     ball.style.transform = `translate3d(${(at / 1440) * (root.clientWidth - 40)}px,${-Math.min(6, Math.abs(speed) / 200)}px,0)`;
 
@@ -143,13 +150,14 @@ export function mountAirWidget(root, day, { small: startSmall = false } = {}) {
       painted = rounded;
       paintSky((from + at) % 1440, pm);
       root.style.setProperty("--c", css(airRamp(pm)));
+      onMove?.((from + at) % 1440, pm);
     }
     sky.putImageData(img, 0, 0);
-    const dirty = clamp((pm - 52) / 28); // the same flakes: snow in clean air, soot in smog
-    sky.fillStyle = css(mix3([255, 255, 255], [70, 44, 60], dirty));
+    const dirty = clamp((pm - 52) / 28); // soot only falls when the air is dirty
+    sky.fillStyle = "#3f2638";
     const step = calm ? 0 : dt;
-    for (const p of flakes) {
-      p.y += p.v * mix(1, 0.3, dirty) * step;
+    for (const p of soot.slice(0, Math.round(dirty * soot.length))) {
+      p.y += p.v * 0.35 * step;
       p.x = (p.x + (Math.sin(now / 900 + p.s) * 3 - clamp(speed / 60, -14, 14)) * step + W) % W;
       if (p.y > H) [p.y, p.x] = [-1, Math.random() * W];
       const [x, y] = [p.x | 0, p.y | 0];
@@ -159,11 +167,12 @@ export function mountAirWidget(root, day, { small: startSmall = false } = {}) {
       } else sky.fillRect(x, y, 1, 1);
     }
     if (m === "cough" && frame % 46 === 4 && !calm) for (let i = 0; i < 5; i++) puffs.push({ x: 44, y: 34, vx: (Math.random() - 0.5) * 26, vy: 4 + Math.random() * 9, a: 1 });
-    sky.fillStyle = "#463044";
+    if ((m === "grin" || m === "smile") && frame % 150 < 24 && frame % 4 === 0 && !calm) puffs.push({ x: 58, y: 39, vx: 7 + Math.random() * 8, vy: -2 - Math.random() * 5, a: 1.5, clean: true }); // breath on a cold day
     puffs = puffs.filter((p) => {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.a -= dt * 1.3;
+      sky.fillStyle = p.clean ? "#fff" : "#463044";
       if (p.a > 0) sky.fillRect(p.x | 0, p.y | 0, 2, 2);
       return p.a > 0;
     });
@@ -173,10 +182,10 @@ export function mountAirWidget(root, day, { small: startSmall = false } = {}) {
     wide += (mix(76, 116, clean) - wide) * follow(8);
     timeEl.style.fontVariationSettings = `"wdth" ${(wide + (calm ? 0 : Math.sin(now / 1100) * 3 * clean)).toFixed(1)},"wght" 800`;
     const t15 = Math.round(at / 15) * 15;
-    const text = `${clock(from + t15)}|${Math.round(pm)}`;
+    const text = `${clock(from + t15)}|${Math.round(pm)}|${limit}`;
     if (text !== shown) {
       shown = text;
-      const word = verdictFor(pm, t15 === best, tomorrow);
+      const word = verdictFor(pm, t15 === best, tomorrow, limit);
       timeEl.textContent = clock(from + t15);
       pmEl.textContent = Math.round(pm);
       wordEl.textContent = word;
@@ -205,12 +214,25 @@ export function mountAirWidget(root, day, { small: startSmall = false } = {}) {
     input.value = best;
     if (!calm) tour = { a: at, t0: performance.now(), ms };
   };
-  const first = calm ? 0 : setTimeout(() => toBest(2400), 1000); // it shows the right time on its own, once
+  const first = calm || !intro ? 0 : setTimeout(() => toBest(2400), 1000); // it shows the right time on its own, once
   const fold = (on, focus = true) => {
     root.classList.toggle("small", on);
     if (on) toBest(500);
     if (focus) $(on ? ".air-pill" : ".air-fold").focus({ preventScroll: true });
   };
+  const pick = (isAdult) => {
+    limit = isAdult ? ADULT_LIMIT : LIMIT;
+    bars.forEach((el, i) => el.classList.toggle("ok", PM[i] <= Math.min(limit, MASK)));
+    whoButtons.forEach((b, i) => b.setAttribute("aria-pressed", String((i === 1) === isAdult)));
+  };
+  pick(adult);
+  whoButtons.forEach((b, i) =>
+    b.addEventListener("click", () => {
+      pick(i === 1);
+      squashV += 5;
+      onAdult?.(i === 1);
+    }),
+  );
   input.addEventListener("input", () => {
     clearTimeout(first);
     tour = null;

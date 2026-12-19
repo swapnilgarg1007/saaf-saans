@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getStation } from "../api.js";
 import { fetchHours, OPENING_HOURS } from "../lib/openingDay.js";
 import { formatTime, istMinutesNow } from "../lib/time.js";
 import AirWidget from "./AirWidget.jsx";
 import CityPicker from "./CityPicker.jsx";
 import LiveText from "./LiveText.jsx";
-import Snow from "./Snow.jsx";
+import Sky from "./Sky.jsx";
 
 const REFRESH_MS = 10 * 60 * 1000;
 
@@ -64,9 +64,11 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
   const now = replay ? 7 * 60 : clock;
   const from = replay ? 0 : Math.floor(clock / 60) * 60;
 
+  const air = useRef({ minute: now, pm: 60 }); // the widget moves this, and the sky follows it
+
   return (
     <div className="opening-screen">
-      <Snow />
+      <Sky air={air} />
       <div className="opening-inner">
         {header}
         <div className="opening-main">
@@ -79,7 +81,7 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
           <section className="reading" aria-label={`Air in ${location.name}`}>
             <CityPicker label="City" align="right" location={location} disabled={replay} onPick={onPick} />
             {hours ? (
-              <AirWidget hours={hours} from={from} now={now} />
+              <AirWidget hours={hours} from={from} now={now} air={air} />
             ) : (
               <p className="reading-wait" role="status">
                 {status === "loading" ? "Reading the forecast…" : "The live forecast isn't available right now. You can still plan your day."}

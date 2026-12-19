@@ -1,6 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { CheckIcon, ChevronIcon } from "./icons.jsx";
-import ListSnow from "./ListSnow.jsx";
 
 /**
  * The one dropdown used everywhere. Options are { value, label, short?, hint?, icon? }.
@@ -134,7 +133,6 @@ export default function Dropdown({ id, value, options, onChange, label, icon, di
             </li>
           ))}
         </ul>
-        <ListSnow list={list} active={active} />
         </div>
       )}
     </div>

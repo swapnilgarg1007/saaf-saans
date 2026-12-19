@@ -110,7 +110,7 @@ export default function Timeline({ timeline, plans, request, ui = "en" }) {
         <div className="clock-row">
           <div className="smog" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setHover(null)}>
             {timeline.map((b) => (
-              <span key={b.start} className={`smog-block ${strict && b.pm2_5 <= strict.limit ? "smog-clean" : ""}`} aria-hidden="true"
+              <span key={b.start} className="smog-block" aria-hidden="true"
                 style={{ left: pct(toMinutes(b.start)), width: pct(toMinutes(b.end) - toMinutes(b.start)), top: `${y(b.pm2_5)}%`, "--b": css(airRamp(b.pm2_5)) }} />
             ))}
             {over && <span className="smog-cursor" style={{ left: pct(toMinutes(over.start)), width: pct(toMinutes(over.end) - toMinutes(over.start)) }} aria-hidden="true" />}
