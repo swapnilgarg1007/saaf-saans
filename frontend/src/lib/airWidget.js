@@ -1,4 +1,4 @@
-import { ADULT_LIMIT, airRamp, clamp, css, LIMIT, MASK, mix, mix3, moodOf, paintFace, ramp, still } from "./pixels.js";
+import { ADULT_LIMIT, airRamp, clamp, css, feelsLike, LIMIT, MASK, mix, mix3, moodOf, paintFace, ramp, still } from "./pixels.js";
 import { formatTime, toHHMM } from "./time.js";
 
 const W = 87;
@@ -37,17 +37,18 @@ export function verdictFor(pm, isBest, tomorrow, limit = LIMIT) {
 }
 
 /** Draws the widget into `root` and returns a function that removes it. */
-export function mountAirWidget(root, day, { small: startSmall = false, intro = true, adult = false, onAdult, onMove } = {}) {
+export function mountAirWidget(root, day, { small: startSmall = false, intro = true, adult = false, onAdult } = {}) {
   const { pm: PM, from, best, bestPm, fits, tomorrow } = day;
   let limit = adult ? ADULT_LIMIT : LIMIT;
+  const feel = (v) => feelsLike(v, limit); // the same air, coloured for who is going
   const calm = still();
   const marks = [0, 6, 12, 18, 24].map((i) => `<span>${clock(from + i * 60)}</span>`).join("");
   root.innerHTML = `
     <canvas class="air-sky" width="${W}" height="${H}" aria-hidden="true"></canvas>
     <button class="air-face" type="button" aria-label="Poke the face"><canvas width="34" height="34"></canvas></button>
     <button class="air-fold" type="button" aria-label="Make small"><i></i></button>
-    <div class="air-told"><div class="air-time"></div><div class="air-pm"><b></b>PM2.5</div><div class="air-word"></div></div>
-    <div class="air-slide"><div class="air-bars" aria-hidden="true">${PM.slice(0, 24).map((v) => `<i style="--b:${css(airRamp(v))}"></i>`).join("")}</div>
+    <div class="air-told"><div class="air-time"></div><div class="air-pm"><b></b><span></span></div><div class="air-word"></div></div>
+    <div class="air-slide"><div class="air-bars" aria-hidden="true">${PM.slice(0, 24).map(() => `<i></i>`).join("")}</div>
       <input type="range" min="0" max="1425" step="15" aria-label="Time of day">
       <div class="air-ball"><canvas width="11" height="11"></canvas></div><div class="air-hours" aria-hidden="true">${marks}</div></div>
     <div class="air-who" role="group" aria-label="Who is going out"><button type="button">Child, elder or asthma</button><button type="button">Adult</button></div>
@@ -76,13 +77,13 @@ export function mountAirWidget(root, day, { small: startSmall = false, intro = t
 
   const paintSky = (t, pm) => {
     const light = clamp(Math.min((t - 360) / 110, (1120 - t) / 110));
-    const top = mix3([30, 20, 66], daySky(pm), light);
+    const top = mix3([30, 20, 66], daySky(feel(pm)), light);
     const low = mix3(top, light > 0.5 ? [255, 236, 214] : [150, 92, 130], 0.2 + 0.22 * light);
     const sun = t > 350 && t < 1110;
     const k = sun ? clamp((t - 350) / 760) : ((t + 1440 - 1110) % 1440) / 680;
     const sx = W * mix(0.1, 0.9, k);
     const sy = 46 - Math.sin(k * Math.PI) * 34;
-    const haze = clamp((pm - 55) / 40);
+    const haze = clamp((feel(pm) - 55) / 40);
     for (let y = 0, i = 0; y < H; y++) {
       for (let x = 0; x < W; x++, i += 4) {
         const th = BAYER[(y & 3) * 4 + (x & 3)];
@@ -104,7 +105,7 @@ export function mountAirWidget(root, day, { small: startSmall = false, intro = t
     ballCtx.clearRect(0, 0, 11, 11);
     for (const [a, b, c] of [[3, 0, 5], [1, 1, 9], [0, 3, 11]]) r(a, b, c, 11 - 2 * b, "#2b1230");
     for (const [a, b, c] of [[3, 1, 5], [2, 2, 7], [1, 3, 9]]) r(a, b, c, 11 - 2 * b, "#f4fbff");
-    r(4, 4, 3, 3, css(airRamp(pm)));
+    r(4, 4, 3, 3, css(airRamp(feel(pm))));
     r(3, 9, 5, 1, "#b9d3e2");
   };
 
@@ -141,7 +142,7 @@ export function mountAirWidget(root, day, { small: startSmall = false, intro = t
     }
     const s = clamp(squash, -0.25, 0.25);
     if (!calm) face.style.transform = `translate3d(0,${-hop * (root.classList.contains("small") ? 0.2 : 1)}px,0) rotate(${tilt.toFixed(2)}deg) scale(${(1 + s).toFixed(3)},${(1 - s).toFixed(3)})`;
-    paintFace(faceCtx, m, pm, clamp((at - 720) / 500, -1, 1), frame, limit === LIMIT);
+    paintFace(faceCtx, m, feel(pm), clamp((at - 720) / 500, -1, 1), frame, limit === LIMIT);
     paintBall(pm);
     ball.style.transform = `translate3d(${(at / 1440) * (root.clientWidth - 40)}px,${-Math.min(6, Math.abs(speed) / 200)}px,0)`;
 
@@ -149,11 +150,10 @@ export function mountAirWidget(root, day, { small: startSmall = false, intro = t
     if (rounded !== painted) {
       painted = rounded;
       paintSky((from + at) % 1440, pm);
-      root.style.setProperty("--c", css(airRamp(pm)));
-      onMove?.((from + at) % 1440, pm);
+      root.style.setProperty("--c", css(airRamp(feel(pm))));
     }
     sky.putImageData(img, 0, 0);
-    const dirty = clamp((pm - 52) / 28); // soot only falls when the air is dirty
+    const dirty = clamp((feel(pm) - 52) / 28); // soot only falls when the air is dirty
     sky.fillStyle = "#3f2638";
     const step = calm ? 0 : dt;
     for (const p of soot.slice(0, Math.round(dirty * soot.length))) {
@@ -178,7 +178,7 @@ export function mountAirWidget(root, day, { small: startSmall = false, intro = t
     });
 
     // The letters are squeezed in smog. In clean air they open up and breathe.
-    const clean = clamp(1 - (pm - 40) / 48);
+    const clean = clamp(1 - (feel(pm) - 40) / 48);
     wide += (mix(76, 116, clean) - wide) * follow(8);
     timeEl.style.fontVariationSettings = `"wdth" ${(wide + (calm ? 0 : Math.sin(now / 1100) * 3 * clean)).toFixed(1)},"wght" 800`;
     const t15 = Math.round(at / 15) * 15;
@@ -222,7 +222,12 @@ export function mountAirWidget(root, day, { small: startSmall = false, intro = t
   };
   const pick = (isAdult) => {
     limit = isAdult ? ADULT_LIMIT : LIMIT;
-    bars.forEach((el, i) => el.classList.toggle("ok", PM[i] <= Math.min(limit, MASK)));
+    bars.forEach((el, i) => {
+      el.style.setProperty("--b", css(airRamp(feel(PM[i]))));
+      el.classList.toggle("ok", PM[i] <= Math.min(limit, MASK));
+    });
+    $(".air-pm span").textContent = `PM2.5, limit ${limit}`;
+    painted = -1; // redraw the sky in the new colours
     whoButtons.forEach((b, i) => b.setAttribute("aria-pressed", String((i === 1) === isAdult)));
   };
   pick(adult);

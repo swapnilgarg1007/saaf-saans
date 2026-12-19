@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { IS_MOCK } from "../api.js";
 import { alsoLine, forecastNotice, headline, stationLine, t } from "../lib/i18n.js";
-import { toMinutes } from "../lib/time.js";
 import AskChat from "./AskChat.jsx";
 import Face from "./Face.jsx";
 import LanguagePick from "./LanguagePick.jsx";
@@ -27,15 +26,12 @@ export default function Results({ request, result, onEdit, shared = false, expir
   const notice = forecastNotice(request, result, IS_MOCK, ui);
   const scored = result.plans.filter((p) => !p.error);
   const names = Object.fromEntries(request.plans.map((p) => [p.id, p.activity]));
-  // The light of the hour the family is going out in.
-  const first = scored.find((p) => p.status === "moved") || scored[0];
-  const air = useRef({ minute: first ? toMinutes(first.suggested_start) : 900, pm: first ? first.avg_pm2_5 : 60 });
   const also = alsoLine(result.plans, ui);
 
   return (
     <main className="results" lang={ui === "hi" ? "hi" : undefined}>
       <div className="results-head">
-        <Sky air={air} bleed />
+        <Sky bleed />
         <Face mood={scored.some((p) => p.status === "moved") ? "grin" : scored.some((p) => p.mask_advised) ? "mask" : scored.some((p) => p.status === "indoor_swap") ? "meh" : "smile"} />
         <div className="results-say">
           <h2 ref={heading} tabIndex={-1}>

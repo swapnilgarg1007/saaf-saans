@@ -1,16 +1,17 @@
 import { useEffect, useRef } from "react";
 import { clamp, mix3, still } from "../lib/pixels.js";
 import { skyLight, sunAt } from "../lib/skyLight.js";
+import { istMinutesNow } from "../lib/time.js";
 
 const U = 6; // one sky pixel on screen
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
 /**
- * The air behind the page. Its light follows `air.current.minute` and its haze follows `air.current.pm`.
+ * The sky behind the page, lit for the time it is now in India. The slider never changes it.
  * The pointer wipes the haze like breath on a window. It gathers round anything marked data-haze,
  * and typing there blows it away. With `bleed` it also covers the header above its parent.
  */
-export default function Sky({ air, bleed = false }) {
+export default function Sky({ bleed = false }) {
   const ref = useRef(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -18,7 +19,6 @@ export default function Sky({ air, bleed = false }) {
     const g = canvas.getContext("2d");
     const calm = still();
     let [W, H, img, wiped, boxes, frame, prev, count, seen] = [0, 0, null, null, [], 0, 0, 0, false];
-    const shown = { minute: air.current.minute, pm: air.current.pm };
 
     const measure = () => {
       if (bleed) {
@@ -49,8 +49,9 @@ export default function Sky({ air, bleed = false }) {
       }
     };
     const draw = (now) => {
-      const light = skyLight(shown.minute, shown.pm);
-      const orb = sunAt(shown.minute);
+      const minute = istMinutesNow();
+      const light = skyLight(minute);
+      const orb = sunAt(minute);
       const [ox, oy, r] = [orb.x * W, orb.y * H, Math.max(9, Math.min(W, H) * 0.12)];
       const glow = orb.sun ? [255, 246, 214] : [255, 240, 222];
       const t = now / 1000;
@@ -93,9 +94,6 @@ export default function Sky({ air, bleed = false }) {
       const dt = Math.min(0.1, (now - prev) / 1000);
       prev = now;
       if (count++ % 15 === 0) measure();
-      const k = 1 - Math.exp(-dt * 8);
-      shown.minute += (air.current.minute - shown.minute) * k;
-      shown.pm += (air.current.pm - shown.pm) * k;
       for (let i = 0; i < wiped.length; i++) if (wiped[i]) wiped[i] = Math.max(0, wiped[i] - dt * 0.28); // it creeps back
       if (img) draw(now);
     };
@@ -116,8 +114,8 @@ export default function Sky({ air, bleed = false }) {
     if (calm) {
       const id = setInterval(() => {
         measure();
-        if (img) Object.assign(shown, air.current), draw(0);
-      }, 400);
+        if (img) draw(0);
+      }, 2000);
       return () => {
         clearInterval(id);
         document.documentElement.style.removeProperty("--on-sky");
@@ -144,6 +142,6 @@ export default function Sky({ air, bleed = false }) {
       document.removeEventListener("visibilitychange", wake);
       document.documentElement.style.removeProperty("--on-sky");
     };
-  }, [air, bleed]);
+  }, [bleed]);
   return <canvas ref={ref} className="sky" aria-hidden="true" />;
 }

@@ -20,7 +20,7 @@ The air changes a lot within one day. In the forecast issued on 18 December 2026
 
 ## What Saaf Saans does
 
-- **Shows the air right now.** A small widget has one face and one slider for the next 24 hours. The face and the whole sky behind the page follow the time and the PM2.5 forecast, a small sun marks the hours that are fine for a child or elder (limit 60) or an adult (limit 120), and it rolls to the best time to go out on its own. Below it is what the nearest government monitor measured, for example *"Measured nearby: 142 at ITO (CPCB), 3.4 km away"*.
+- **Shows the air right now.** A small widget has one face and one slider for the next 24 hours. The face and its colours follow the PM2.5 forecast for whoever is going, a small sun marks the hours that are fine for a child or elder (limit 60) or an adult (limit 120), and it rolls to the best time to go out on its own. Below it is what the nearest government monitor measured, for example *"Measured nearby: 142 at ITO (CPCB), 3.4 km away"*.
 - **Plans the family's day.** Add each outdoor plan and who's going. Saaf Saans moves each plan to the cleanest time that still fits, and explains why in one line, for example *"Move Papa's walk from 7 AM to 3 PM, when PM2.5 falls from about 91 to 41."*
 - **Reads plain words, typed or spoken.** *"Papa has asthma and walks at 7. Aarav has cricket 6:30 till 8, then school from 8 to 2."* fills in the whole form for the family to check. Tap **Speak** to say it in English or Hindi: Amazon Transcribe writes it down live as you talk.
 - **Draws the day as one picture.** The smog is a row of blocks across 24 hours, with a dashed line at the limit of the most sensitive person going out. Arrows show where each plan moved.

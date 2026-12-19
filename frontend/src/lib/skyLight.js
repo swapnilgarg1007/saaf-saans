@@ -1,4 +1,4 @@
-import { clamp, mix, mix3, ramp } from "./pixels.js";
+import { mix, mix3, ramp } from "./pixels.js";
 
 // The light at each time of day: [minute, top of the sky, bottom of the sky].
 const DAY = [
@@ -9,13 +9,13 @@ const top = ramp(DAY.map(([m, a]) => [m, a]));
 const low = ramp(DAY.map(([m, , b]) => [m, b]));
 const luminance = (c) => c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
 
-/** Colours for one time of day and one PM2.5 value. `haze` is 0.12 in clean air and 1 in thick smog. */
-export function skyLight(minute, pm) {
+/** Colours for one time of day. The haze is always light: how bad the air is belongs to the widget. */
+export function skyLight(minute) {
   const t = ((minute % 1440) + 1440) % 1440;
   const a = top(t);
   const b = low(t);
   const dark = luminance(mix3(a, b, 0.35)) < 0.21;
-  return { top: a, low: b, fog: dark ? [92, 66, 100] : [196, 158, 166], haze: mix(0.12, 1, clamp((pm - 45) / 45)), dark, ink: dark ? "#fff4ee" : "#2b1230" };
+  return { top: a, low: b, fog: dark ? [92, 66, 100] : [196, 158, 166], haze: 0.45, dark, ink: dark ? "#fff4ee" : "#2b1230" };
 }
 
 /** Where the sun (or moon) is, as fractions of the width and height. */

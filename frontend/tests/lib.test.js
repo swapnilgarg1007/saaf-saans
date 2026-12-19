@@ -224,17 +224,15 @@ test("the widget uses the backend's two limits", async () => {
   assert.match(readFileSync(new URL("../../backend/src/rules.py", import.meta.url), "utf8"), new RegExp(`MASK_ABOVE = ${MASK}\\b`));
 });
 
-test("words on the sky stay readable at every hour, in clean air and in smog", async () => {
+test("words on the sky stay readable at every hour", async () => {
   const { skyLight } = await import("../src/lib/skyLight.js");
   const { mix3 } = await import("../src/lib/pixels.js");
   const lum = (c) => c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
   for (let m = 0; m < 1440; m += 5) {
-    for (const pm of [40, 95]) {
-      const l = skyLight(m, pm);
-      const ink = lum([1, 3, 5].map((i) => parseInt(l.ink.slice(i, i + 2), 16)));
-      const back = lum(mix3(l.top, l.low, 0.35));
-      const ratio = (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05);
-      assert.ok(ratio >= 3.5, `${m} min at ${pm}: ${ratio.toFixed(1)}`);
-    }
+    const l = skyLight(m);
+    const ink = lum([1, 3, 5].map((i) => parseInt(l.ink.slice(i, i + 2), 16)));
+    const back = lum(mix3(l.top, l.low, 0.35));
+    const ratio = (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05);
+    assert.ok(ratio >= 3.5, `${m} min: ${ratio.toFixed(1)}`);
   }
 });

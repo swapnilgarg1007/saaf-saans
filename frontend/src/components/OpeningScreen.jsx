@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { getStation } from "../api.js";
 import { fetchHours, OPENING_HOURS } from "../lib/openingDay.js";
 import { formatTime, istMinutesNow } from "../lib/time.js";
@@ -64,11 +64,9 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
   const now = replay ? 7 * 60 : clock;
   const from = replay ? 0 : Math.floor(clock / 60) * 60;
 
-  const air = useRef({ minute: now, pm: 60 }); // the widget moves this, and the sky follows it
-
   return (
     <div className="opening-screen">
-      <Sky air={air} />
+      <Sky />
       <div className="opening-inner">
         {header}
         <div className="opening-main">
@@ -81,7 +79,7 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
           <section className="reading" aria-label={`Air in ${location.name}`}>
             <CityPicker label="City" align="right" location={location} disabled={replay} onPick={onPick} />
             {hours ? (
-              <AirWidget hours={hours} from={from} now={now} air={air} />
+              <AirWidget hours={hours} from={from} now={now} />
             ) : (
               <p className="reading-wait" role="status">
                 {status === "loading" ? "Reading the forecast…" : "The live forecast isn't available right now. You can still plan your day."}

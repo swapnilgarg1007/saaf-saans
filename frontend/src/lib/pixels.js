@@ -22,8 +22,11 @@ export const MASK = 90;
 export const airRamp = ramp([[35, "#2fd0a6"], [58, "#b5e04c"], [68, "#ffc52e"], [84, "#ff8a3c"], [100, "#f0506a"]]);
 const skin = ramp([[40, "#ffd02e"], [62, "#f7c53c"], [80, "#dcb35a"], [98, "#b9a276"]]);
 
+/** A healthy adult copes with more, so the same air is drawn milder: 90, where the mask starts, turns yellow. */
+export const feelsLike = (pm, limit) => (limit === ADULT_LIMIT ? pm / 1.4 : pm);
+
 export function moodOf(pm, limit = LIMIT) {
-  if (limit === ADULT_LIMIT) return pm > limit ? "cough" : pm > MASK ? "mask" : pm > 76 ? "meh" : pm > 48 ? "smile" : "grin";
+  if (limit === ADULT_LIMIT) return pm > limit ? "cough" : pm > MASK ? "mask" : pm > LIMIT ? "smile" : "grin";
   return pm > MASK ? "mask" : pm > 76 ? "cough" : pm > limit ? "meh" : pm > 48 ? "smile" : "grin";
 }
 
