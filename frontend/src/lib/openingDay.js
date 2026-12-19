@@ -1,17 +1,41 @@
-import { toMinutes } from "./time.js";
+import { istDate } from "./time.js";
 
 // Hourly PM2.5 for Delhi on 19 December 2026, from the saved forecast the backend replays
-// (backend/src/fixtures). tests/lib.test.js checks the two match.
+// (backend/src/fixtures). Used for Demo replay.
+// tests/lib.test.js checks the two match.
 export const OPENING_DATE = "2026-12-19";
 export const OPENING_HOURS = [96.6, 91.3, 86.8, 83.4, 80.6, 79.4, 82.2, 90.8, 93.1, 88.0, 78.7, 67.8, 56.7, 47.8, 42.8, 40.7, 46.2, 62.6, 74.0, 78.5, 81.5, 84.1, 86.1, 85.2];
 
-/** PM2.5 at any minute, blended between hours so the scene changes smoothly. */
-export function pmAt(minutes) {
-  const at = Math.min(Math.max(minutes / 60, 0), 23);
-  const i = Math.floor(at);
-  const next = OPENING_HOURS[Math.min(i + 1, 23)];
-  return OPENING_HOURS[i] + (next - OPENING_HOURS[i]) * (at - i);
+const API = "https://air-quality-api.open-meteo.com/v1/air-quality";
+
+/** Today and tomorrow, hour by hour, for one place: 48 numbers (or null), starting at midnight India time. */
+export async function fetchHours({ lat, lon }, signal) {
+  const query = new URLSearchParams({ latitude: lat, longitude: lon, hourly: "pm2_5", timezone: "Asia/Kolkata", forecast_days: 2 });
+  const response = await fetch(`${API}?${query}`, { signal });
+  if (!response.ok) throw new Error(`Forecast ${response.status}`);
+  const { hourly } = await response.json();
+  if (!hourly?.time?.[0]?.startsWith(istDate(0))) throw new Error("Forecast is for another day");
+  return hourly.pm2_5;
 }
 
-export const WALK_FROM = toMinutes("07:00");
-export const WALK_TO = toMinutes("15:00");
+/** PM2.5 at any minute since the first midnight, blended between hours. Null if there's no forecast. */
+export function pmAt(hours, minutes) {
+  const at = Math.min(Math.max(minutes / 60, 0), hours.length - 1);
+  const i = Math.floor(at);
+  const a = hours[i];
+  const b = hours[Math.min(i + 1, hours.length - 1)] ?? a;
+  return a == null ? null : a + (b - a) * (at - i);
+}
+
+/** The cleanest daytime hour (6 AM to 8 PM) in the next 24, or null when no hour is at least 5% cleaner than now. */
+export function cleanestAhead(hours, nowMinutes) {
+  const now = pmAt(hours, nowMinutes);
+  let best = null;
+  const first = Math.floor(nowMinutes / 60) + 1;
+  for (let i = first; i < Math.min(hours.length, first + 24); i++) {
+    if (hours[i] == null || i % 24 < 6 || i % 24 > 20) continue;
+    if (!best || hours[i] < best.pm) best = { minutes: i * 60, pm: hours[i], tomorrow: i >= 24 };
+  }
+  return best && best.pm < now * 0.95 ? best : null;
+}
+

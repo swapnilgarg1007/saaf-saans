@@ -10,7 +10,7 @@ import LocationStep from "./components/LocationStep.jsx";
 import PlansStep, { newPlan } from "./components/PlansStep.jsx";
 import Results from "./components/Results.jsx";
 import { CITIES } from "./lib/cities.js";
-import { buildRequest, fromParsed, validate } from "./lib/request.js";
+import { buildRequest, fromParsed, REPLAY, validate } from "./lib/request.js";
 import { istDate } from "./lib/time.js";
 import sample from "./mock/sample-request.json";
 
@@ -120,7 +120,12 @@ export default function App() {
   return (
     <>
       {landing && (
-        <OpeningScreen header={header}>
+        <OpeningScreen
+          header={header}
+          location={form.replay ? REPLAY.location : form.location}
+          replay={form.replay}
+          onPick={(location) => update({ location })}
+        >
           <DescribeDay onFill={fillFromText} onPlan={() => submit()} disabled={loading} />
         </OpeningScreen>
       )}

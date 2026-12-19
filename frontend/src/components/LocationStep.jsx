@@ -1,12 +1,7 @@
 import { useState } from "react";
-import { CITIES, isInIndia } from "../lib/cities.js";
+import { CITIES } from "../lib/cities.js";
+import { findLocation } from "../lib/findLocation.js";
 import { formatDate, istDate } from "../lib/time.js";
-
-const GEO_ERRORS = {
-  1: "Location permission is off. Allow it in your browser, or pick a city.",
-  2: "Your device couldn't find its location. Pick a city instead.",
-  3: "Finding your location took too long. Pick a city instead.",
-};
 
 export default function LocationStep({ form, update }) {
   const [query, setQuery] = useState("");
@@ -31,20 +26,13 @@ export default function LocationStep({ form, update }) {
     setGeo({ busy: false, error: "" });
   };
 
-  const locate = () => {
-    if (!navigator.geolocation) return setGeo({ busy: false, error: GEO_ERRORS[2] });
+  const locate = async () => {
     setGeo({ busy: true, error: "" });
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        // Two decimals is about 1 km. The forecast grid is 45 km, so nothing finer is needed.
-        const lat = Number(coords.latitude.toFixed(2));
-        const lon = Number(coords.longitude.toFixed(2));
-        if (!isInIndia(lat, lon)) return setGeo({ busy: false, error: "Saaf Saans only covers India for now. Pick a city." });
-        pick({ name: "Your location", lat, lon });
-      },
-      (e) => setGeo({ busy: false, error: GEO_ERRORS[e.code] || GEO_ERRORS[2] }),
-      { timeout: 10000, maximumAge: 600000 }
-    );
+    try {
+      pick(await findLocation());
+    } catch (e) {
+      setGeo({ busy: false, error: e.message });
+    }
   };
 
   const days = [0, 1, 2].map((d) => istDate(d));

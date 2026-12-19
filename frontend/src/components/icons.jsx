@@ -1,5 +1,14 @@
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" };
 
+export function PinIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" {...stroke}>
+      <path d="M12 21s-6.500-5.800-6.500-11a6.500 6.500 0 0 1 13 0c0 5.200-6.500 11-6.500 11z" />
+      <circle cx="12" cy="10" r="2.300" />
+    </svg>
+  );
+}
+
 const PATHS = {
   healthy_adult: (
     <>

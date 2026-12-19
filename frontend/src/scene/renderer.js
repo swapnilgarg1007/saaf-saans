@@ -105,14 +105,18 @@ const css = (c, alpha = 1) => `rgb(${c.map((v) => Math.round(v * 255)).join(" ")
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 /** The same city and colours on a plain 2D canvas, redrawn only when the time changes. */
-function createFlatScene(canvas) {
+function createFlatScene(canvas, city) {
   const g = canvas.getContext("2d");
   if (!g) return null;
-  const art = drawSkyline(0.5);
-  const artContext = art.getContext("2d");
-  const pixels = artContext.getImageData(0, 0, art.width, art.height);
-  for (let i = 0; i < pixels.data.length; i += 4) pixels.data[i + 3] = pixels.data[i]; // white on black -> a mask
-  artContext.putImageData(pixels, 0, 0);
+  const makeArt = (name) => {
+    const made = drawSkyline(0.5, name);
+    const c = made.getContext("2d");
+    const pixels = c.getImageData(0, 0, made.width, made.height);
+    for (let i = 0; i < pixels.data.length; i += 4) pixels.data[i + 3] = pixels.data[i]; // white on black -> a mask
+    c.putImageData(pixels, 0, 0);
+    return made;
+  };
+  let art = makeArt(city);
   const strip = art.height / 4;
   const layer = document.createElement("canvas");
   layer.width = art.width;
@@ -140,14 +144,14 @@ function createFlatScene(canvas) {
     g.fillRect(0, 0, w, h);
     const tall = h * (w < 700 ? 0.42 : 0.56);
     const wide = tall * 8;
-    const city = (index, color, lift, zoom = 1) => {
+    const paintStrip = (index, color, lift, zoom = 1) => {
       paint.globalCompositeOperation = "source-over";
       paint.clearRect(0, 0, layer.width, strip);
       paint.drawImage(art, 0, index * strip, art.width, strip, 0, 0, art.width, strip);
       paint.globalCompositeOperation = "source-in";
       paint.fillStyle = color;
       paint.fillRect(0, 0, layer.width, strip);
-      g.drawImage(layer, w / 2 - (wide / zoom) * (w < 700 ? 0.535 : 0.5), h - tall - h * lift, wide / zoom, tall);
+      g.drawImage(layer, w / 2 - (wide / zoom) * (w < 700 ? 0.625 : 0.5), h - tall - h * lift, wide / zoom, tall);
       if (lift && index !== 3) {
         g.fillStyle = color;
         g.fillRect(0, h - h * lift - 1, w, h * lift + 1);
@@ -160,12 +164,12 @@ function createFlatScene(canvas) {
       g.fillStyle = bank;
       g.fillRect(0, h * from, w, h);
     };
-    city(0, css(mix(dark, air, 0.52 + 0.43 * smog)), 0.085);
+    paintStrip(0, css(mix(dark, air, 0.52 + 0.43 * smog)), 0.085);
     fog(0.4, 0.8);
-    city(1, css(mix(dark, air, 0.26 + 0.58 * smog)), 0.045);
-    if (night > 0.2) city(3, css([1, 0.78, 0.46], night * 0.8), 0.045);
+    paintStrip(1, css(mix(dark, air, 0.26 + 0.58 * smog)), 0.045);
+    if (night > 0.2) paintStrip(3, css([1, 0.78, 0.46], night * 0.8), 0.045);
     fog(0.6, 0.6);
-    city(2, css(mix(dark.map((c) => c * 0.72), air, 0.04 + 0.36 * smog)), 0);
+    paintStrip(2, css(mix(dark.map((c) => c * 0.72), air, 0.04 + 0.36 * smog)), 0);
   };
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(draw);
@@ -174,6 +178,10 @@ function createFlatScene(canvas) {
   sized.observe(canvas);
   schedule();
   return {
+    setCity(name) {
+      art = makeArt(name);
+      schedule();
+    },
     set(minutes, pm) {
       state.minutes = minutes;
       state.smog = smogLevel(pm);
@@ -187,10 +195,10 @@ function createFlatScene(canvas) {
   };
 }
 
-/** Returns { set, destroy }. Without WebGL it draws a simpler, still city instead. */
-export function createScene(canvas, { still }) {
+/** Returns { set, setCity, destroy }. Without WebGL it draws a simpler, still city instead. */
+export function createScene(canvas, { still, city }) {
   const gl = canvas.getContext("webgl", { antialias: false, alpha: false, powerPreference: "low-power" });
-  if (!gl) return createFlatScene(canvas);
+  if (!gl) return createFlatScene(canvas, city);
   const compile = (type, source) => {
     const s = gl.createShader(type);
     gl.shaderSource(s, source);
@@ -213,8 +221,11 @@ export function createScene(canvas, { still }) {
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
   const scale = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 4096 && window.innerWidth > 700 ? 1 : 0.5;
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, drawSkyline(scale));
-  gl.generateMipmap(gl.TEXTURE_2D);
+  const loadCity = (name) => {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, drawSkyline(scale, name));
+    gl.generateMipmap(gl.TEXTURE_2D);
+  };
+  loadCity(city);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
 
   const at = {};
@@ -227,6 +238,7 @@ export function createScene(canvas, { still }) {
   let last = 0;
   let visible = true;
   let first = true;
+  let nextCity = null;
 
   const resize = () => {
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -249,7 +261,7 @@ export function createScene(canvas, { still }) {
     gl.uniform1f(at.uSmog, now.smog);
     gl.uniform1f(at.uNight, v[10]);
     gl.uniform1f(at.uStrip, canvas.clientWidth < 700 ? 0.42 : 0.56);
-    gl.uniform1f(at.uShift, canvas.clientWidth < 700 ? 0.035 : 0);
+    gl.uniform1f(at.uShift, canvas.clientWidth < 700 ? 0.125 : 0);
     gl.uniform1f(at.uDisc, canvas.clientWidth < 860 ? 0 : 1); // on narrow screens the disc would sit behind text
     gl.uniform3f(at.uTop, v[0], v[1], v[2]);
     gl.uniform3f(at.uHorizon, v[3], v[4], v[5]);
@@ -268,7 +280,13 @@ export function createScene(canvas, { still }) {
       const ease = still || first ? 1 : 1 - Math.exp(-gap / 130);
       first = false;
       now.minutes += (target.minutes - now.minutes) * ease;
-      now.smog += (target.smog - now.smog) * ease;
+      // A new city rolls in behind a bank of smog: thicken, swap the skyline, clear again.
+      now.smog += ((nextCity === null ? target.smog : 1.12) - now.smog) * ease;
+      if (nextCity !== null && (now.smog > 1.06 || still)) {
+        loadCity(nextCity);
+        nextCity = null;
+        if (still) now.smog = target.smog;
+      }
       draw(ms);
     }
     if (!still) schedule();
@@ -289,6 +307,10 @@ export function createScene(canvas, { still }) {
   schedule();
 
   return {
+    setCity(name) {
+      nextCity = name;
+      schedule();
+    },
     set(minutes, pm) {
       target.minutes = minutes;
       target.smog = smogLevel(pm);

@@ -1,4 +1,4 @@
-import { OPENING_DATE, OPENING_HOURS, pmAt } from "../src/lib/openingDay.js";
+import { cleanestAhead, OPENING_DATE, OPENING_HOURS, pmAt } from "../src/lib/openingDay.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -79,6 +79,15 @@ test("before and after bars use the same categories as the backend", async () =>
 test("the opening screen uses the backend's saved Delhi forecast", () => {
   const { hourly } = JSON.parse(readFileSync(new URL("../../backend/src/fixtures/delhi_2026-12-18.json", import.meta.url), "utf8"));
   assert.deepEqual(OPENING_HOURS, hourly.pm2_5.filter((_, i) => hourly.time[i].startsWith(OPENING_DATE)));
-  assert.equal(Math.round(pmAt(7 * 60)), 91);
-  assert.equal(Math.round(pmAt(15 * 60)), 41);
+  assert.equal(Math.round(pmAt(OPENING_HOURS, 7 * 60)), 91);
+  assert.equal(Math.round(pmAt(OPENING_HOURS, 15 * 60)), 41);
+});
+
+test("the cleanest hour ahead is in the daytime, in the future, and really cleaner", () => {
+  const two = [...OPENING_HOURS, ...OPENING_HOURS];
+  assert.equal(cleanestAhead(two, 7 * 60).minutes, 15 * 60);
+  assert.equal(cleanestAhead(two, 7 * 60).tomorrow, false);
+  assert.deepEqual([cleanestAhead(two, 18 * 60).minutes, cleanestAhead(two, 18 * 60).tomorrow], [39 * 60, true]);
+  assert.equal(cleanestAhead(two, 15 * 60), null);
+  assert.equal(pmAt([null, null], 30), null);
 });
