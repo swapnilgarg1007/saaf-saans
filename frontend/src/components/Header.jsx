@@ -20,7 +20,7 @@ export default function Header({ disabled, tagline = true }) {
         </div>
       </div>
       <div className="header-tools">
-        {IS_MOCK && <span className="badge-mock">Mock data</span>}
+        {IS_MOCK && <span className="badge-mock">Sample</span>}
         <button
           ref={helpButton}
           type="button"
@@ -29,7 +29,7 @@ export default function Header({ disabled, tagline = true }) {
           aria-haspopup="dialog"
           disabled={disabled}
         >
-          <span aria-hidden="true">?</span> Help
+          <span aria-hidden="true">?</span> <span className="help-word">Help</span>
         </button>
       </div>
       {touring && <Tour onClose={closeTour} />}

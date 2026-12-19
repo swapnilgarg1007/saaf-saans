@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { findRoutes, IS_MOCK } from "../api.js";
 import { watchMe, whereAmI } from "../lib/findLocation.js";
+import { still } from "../lib/pixels.js";
 import { addFix, clock, km, pace } from "../lib/track.js";
 
 const RouteMap = lazy(() => import("./RouteMap.jsx"));
@@ -32,6 +33,7 @@ export default function RouteFinder({ slow = false, when = "" }) {
   const [, tick] = useState(0);
   const stopWatch = useRef(null);
   const wake = useRef(null);
+  const card = useRef(null);
 
   const quiet = () => {
     stopWatch.current?.();
@@ -46,6 +48,16 @@ export default function RouteFinder({ slow = false, when = "" }) {
     const id = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(id);
   }, [moving]);
+
+  // On a phone the map fills the screen while walking, so the page behind it must hold still.
+  useEffect(() => {
+    document.documentElement.classList.toggle("walking", Boolean(moving));
+    return () => document.documentElement.classList.remove("walking");
+  }, [moving]);
+  const hasRoute = Boolean(found);
+  useEffect(() => {
+    if (hasRoute) card.current?.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" });
+  }, [hasRoute]);
 
   const find = async () => {
     quiet();
@@ -106,9 +118,9 @@ export default function RouteFinder({ slow = false, when = "" }) {
         {state.error && <p className="error" role="alert">{state.error}</p>}
       </div>
       {route && (
-        <div className="route-found">
+        <div className={`route-found${moving ? " route-moving" : ""}`} ref={card}>
           <Suspense fallback={<div className="route-map route-wait" role="status">Loading the map…</div>}>
-            <RouteMap mapStyle={found.style} line={route.line} me={me} following={Boolean(moving)} />
+            <RouteMap mapStyle={found.style} line={route.line} me={me} trail={going?.track.trail} walking={Boolean(moving)} />
           </Suspense>
           <div className="route-bar">
             <div>

@@ -128,8 +128,8 @@ export async function ask(request, plans, question) {
 /** Loops near a place: { routes, style }. `style` is the Amazon Location map for the browser. */
 export async function findRoutes(want) {
   if (IS_MOCK) {
-    const [{ sampleRoutes }, { metres }] = await Promise.all([import("./mock/route.js"), import("./lib/track.js")]);
-    return sampleRoutes(want, metres);
+    const [{ sampleRoutes }, { lineLength }] = await Promise.all([import("./mock/route.js"), import("./lib/track.js")]);
+    return sampleRoutes(want, lineLength);
   }
   let found;
   try {

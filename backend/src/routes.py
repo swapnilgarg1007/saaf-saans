@@ -148,7 +148,7 @@ def suggest(lat: float, lon: float, mode: str, minutes: int, slow: bool, places=
     return out
 
 
-def map_style(dark: bool = False) -> str | None:
+def map_style() -> str | None:
     """The Amazon Location map for the browser. The key can only read map tiles, and only for our site."""
     name = os.environ.get("MAP_KEY_NAME")
     if not name:
@@ -156,7 +156,7 @@ def map_style(dark: bool = False) -> str | None:
     if name not in _KEY:
         _KEY[name] = _client("location").describe_key(KeyName=name)["Key"]
     return (f"https://maps.geo.{_region()}.amazonaws.com/v2/styles/Standard/descriptor"
-            f"?color-scheme={'Dark' if dark else 'Light'}&political-view=IND&key={_KEY[name]}")
+            f"?color-scheme=Light&political-view=IND&key={_KEY[name]}")
 
 
 def validate(body) -> str | None:
