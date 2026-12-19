@@ -82,7 +82,7 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **It still works without the AI.** If Bedrock is slow or unavailable, the app returns a rules-only plan instead of an error.
 - **The voice can't drift.** The spoken script comes from fixed templates, not the model.
 
-Each of these has a test. There are 53 backend tests in `backend/tests` and frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 55 backend tests in `backend/tests` and frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 

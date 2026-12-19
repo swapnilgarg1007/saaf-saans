@@ -9,6 +9,7 @@ from planner import avg_exposure, to_hhmm
 from rules import category, verdict
 
 _TIME = re.compile(r"\b(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?(?![\d%])", re.I)
+HHMM = re.compile(r"\b(?:[01]\d|2[0-3]):[0-5]\d\b")
 _CLEANEST = re.compile(r"\b(clean|cleaner|cleanest|best|least|lowest|safest|good time)\b", re.I)
 
 
@@ -85,6 +86,10 @@ def rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[d
         tail = "" if abs(pm - best_pm) < 3 else f" {clock(best_start)} is still cleaner, at about {best_pm:.0f}."
         return (f"Yes. At {at} PM2.5 is forecast at about {pm:.0f} µg/m³ ({cat}), within {_who(plan)} limit of {limit}."
                 + tail)
+
+    if plan and when is None and not _CLEANEST.search(question) and final.get(plan["id"], {}).get("reason"):
+        # "Why was cricket moved?", "What about Papa?": the plan's own checked reason answers it.
+        return HHMM.sub(lambda m: clock(m.group(0)), final[plan["id"]]["reason"])
 
     if _CLEANEST.search(question):
         day = {h: v for h, v in hourly.items() if 5 <= h <= 21 and v is not None and h * 60 >= not_before}

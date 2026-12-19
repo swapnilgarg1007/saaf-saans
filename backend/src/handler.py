@@ -230,9 +230,18 @@ def handle_ask(body) -> dict:
     if not answer:
         try:
             answer = answer_question(question[:500], planned, hourly, plans)
+            # The agent may only mention times the plan actually suggests; anything else could be unsafe.
+            from agent import _times_in
+            allowed = {int(p["suggested_start"][:2]) * 60 + int(p["suggested_start"][3:]) for p in plans
+                       if isinstance(p, dict) and isinstance(p.get("suggested_start"), str)}
+            if not _times_in(answer) <= allowed:
+                print(f"ask answer rejected: {answer}")
+                answer = None
         except Exception as e:
             print(f"ask failed: {e}")
-            answer = ("I can't answer that right now. Try asking about a time, like \"Can Papa go at 8?\", "
+            answer = None
+    if not answer:
+        answer = ("I can't answer that right now. Try asking about a time, like \"Can Papa go at 8?\", "
                       "or \"What's the cleanest hour?\". The plan above is still valid.")
     return _response(200, {"answer": answer})
 

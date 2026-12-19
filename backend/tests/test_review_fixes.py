@@ -108,8 +108,21 @@ def test_time_questions_never_reach_the_agent(monkeypatch):
     planned, hourly, final = _planned()
     body = json.loads(handler.handle_ask({"request": req(), "question": "Can Papa still go at 8?", "plans": final})["body"])
     assert body["answer"].startswith("Better not.") and not called
-    body = json.loads(handler.handle_ask({"request": req(), "question": "Why was cricket moved?", "plans": final})["body"])
+    body = json.loads(handler.handle_ask({"request": req(), "question": "Should we wear masks outside?", "plans": final})["body"])
     assert body["answer"] == "agent" and called
+
+
+def test_a_question_about_one_plan_gets_its_checked_reason():
+    planned, hourly, final = _planned()
+    a = rules_answer("Why was cricket moved?", planned, hourly, final)
+    assert "3 PM" in a and "15:00" not in a and "school" in a.lower()
+
+
+def test_agent_answers_with_other_times_are_dropped(monkeypatch):
+    monkeypatch.setattr(handler, "answer_question", lambda *a, **k: "You could also go at 11 AM.")
+    planned, hourly, final = _planned()
+    body = json.loads(handler.handle_ask({"request": req(), "question": "Should we wear masks outside?", "plans": final})["body"])
+    assert "11 AM" not in body["answer"] and "The plan above is still valid" in body["answer"]
 
 
 def test_a_time_that_has_passed_today():
