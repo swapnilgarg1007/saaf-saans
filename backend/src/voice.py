@@ -102,10 +102,10 @@ def line_for(plan: dict, lang: str = "hi", day: str = "") -> str:
                 line += f" तब हवा लगभग {pct} प्रतिशत साफ़ होगी।"
             return line
         if status == "kept":
-            return f"{who}, {act} {t_new} ही रखिए। यही सबसे अच्छा समय है।"
+            return f"{who}, {act} {t_new} ही रखिए। इसे बदलने की ज़रूरत नहीं है।"
         if status == "mask":
             return f"{who}, {act} {t_new} ही होगा, लेकिन N95 मास्क ज़रूर पहनिए।"
-        return f"{who}, बाहर की हवा पूरे दिन ख़राब रहेगी। {act} घर के अंदर कीजिए।"
+        return f"{who}, आपके समय में बाहर की हवा सुरक्षित नहीं रहेगी। {act} घर के अंदर कीजिए।"
     t_new, t_old = time_en(new), time_en(old)
     if status == "moved":
         when = f"on {day}, " if day else ""
@@ -114,10 +114,10 @@ def line_for(plan: dict, lang: str = "hi", day: str = "") -> str:
             line += f" The air will be about {pct} percent cleaner."
         return line
     if status == "kept":
-        return f"{who}, keep your {act.lower()} at {t_new}. It's the best time of the day."
+        return f"{who}, keep your {act.lower()} at {t_new}. There's no need to move it."
     if status == "mask":
         return f"{who}, your {act.lower()} stays at {t_new}, but please wear an N95 mask."
-    return f"{who}, the air outside will be poor all day. Please do your {act.lower()} indoors."
+    return f"{who}, the air outside won't be safe for you during your usual hours. Please do your {act.lower()} indoors."
 
 
 def validate(plans) -> str | None:

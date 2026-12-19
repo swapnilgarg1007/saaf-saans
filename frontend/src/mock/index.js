@@ -31,12 +31,12 @@ const MOCK_LINES = {
   hi: {
     Papa: "नमस्ते! शनिवार की साफ़ साँस योजना। Papa, Morning walk सुबह 7 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 55 प्रतिशत साफ़ होगी। अपना ध्यान रखिए।",
     Aarav: "नमस्ते! शनिवार की साफ़ साँस योजना। Aarav, Cricket practice सुबह साढ़े 6 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 52 प्रतिशत साफ़ होगी। अपना ध्यान रखिए।",
-    Meera: "नमस्ते! शनिवार की साफ़ साँस योजना। Meera, Bike commute सुबह 9 बजे ही रखिए। यही सबसे अच्छा समय है। अपना ध्यान रखिए।",
+    Meera: "नमस्ते! शनिवार की साफ़ साँस योजना। Meera, Bike commute सुबह 9 बजे ही रखिए। इसे बदलने की ज़रूरत नहीं है। अपना ध्यान रखिए।",
   },
   en: {
     Papa: "Hello! Here is the Saaf Saans plan for Saturday. Papa, please do your morning walk at 3 PM instead of 7 AM. The air will be about 55 percent cleaner. Take care.",
     Aarav: "Hello! Here is the Saaf Saans plan for Saturday. Aarav, please do your cricket practice at 3 PM instead of 6:30 AM. The air will be about 52 percent cleaner. Take care.",
-    Meera: "Hello! Here is the Saaf Saans plan for Saturday. Meera, keep your bike commute at 9 AM. It's the best time of the day. Take care.",
+    Meera: "Hello! Here is the Saaf Saans plan for Saturday. Meera, keep your bike commute at 9 AM. There's no need to move it. Take care.",
   },
 };
 

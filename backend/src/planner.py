@@ -70,6 +70,11 @@ def clashes(start: int, duration: int, spans: list[tuple[int, int]]) -> bool:
     return any(start < z + TRAVEL_BUFFER_MIN and a < end for a, z in spans)
 
 
+def whole(x: float) -> int:
+    """Round halves up, like the app does, so 42.5 is 43 in the text and on the chart."""
+    return int(x + 0.5)
+
+
 def to_minutes(hhmm: str) -> int:
     h, m = hhmm.split(":")
     return int(h) * 60 + int(m)
@@ -235,15 +240,18 @@ def _template_reason(p: dict, status: str, start: str) -> str:
     opts = {o["start"]: o for o in p.get("all_options", []) + p["options"]}
     chosen = opts.get(start) or (usual if usual and usual["start"] == start else p["options"][0])
     if status == "kept":
-        return (f"Keep {who} {p['activity'].lower()} at {start}: PM2.5 about {chosen['avg_pm2_5']:.0f} µg/m³, "
+        return (f"Keep {who} {p['activity'].lower()} at {start}: PM2.5 about {whole(chosen['avg_pm2_5'])} µg/m³, "
                 f"close to the cleanest time in its window.")
     if status == "moved" and p.get("usual_time_gone"):
         return (f"{who[0].upper() + who[1:]} usual time for {p['activity'].lower()} ({usual['start'] if usual else 'earlier'}) has already passed. "
-                f"Go at {start}: PM2.5 about {chosen['avg_pm2_5']:.0f} µg/m³, the cleanest time left in its window.")
+                f"Go at {start}: PM2.5 about {whole(chosen['avg_pm2_5'])} µg/m³, the cleanest time left in its window.")
     if status == "moved" and usual:
         drop = round(100 * (usual["avg_pm2_5"] - chosen["avg_pm2_5"]) / usual["avg_pm2_5"])
         return (f"Move {who} {p['activity'].lower()} from {usual['start']} to {start}: "
-                f"PM2.5 drops from about {usual['avg_pm2_5']:.0f} to {chosen['avg_pm2_5']:.0f} µg/m³ ({drop}% cleaner).")
+                f"PM2.5 drops from about {whole(usual['avg_pm2_5'])} to {whole(chosen['avg_pm2_5'])} µg/m³ ({drop}% cleaner).")
     if status == "mask":
-        return f"Air stays above the safe level all day (about {chosen['avg_pm2_5']:.0f} µg/m³). Wear an N95 mask for {p['activity'].lower()}."
-    return f"No safe outdoor time in this plan's window (best is about {chosen['avg_pm2_5']:.0f} µg/m³). Do {p['activity'].lower()} indoors instead."
+        pm = whole(chosen["avg_pm2_5"])
+        if verdict(chosen["avg_pm2_5"], p["limits"]) == "unsafe":
+            return f"The air around {start} is above the safe level (about {pm} µg/m³) and this trip can't move much. Wear an N95 mask for {p['activity'].lower()}."
+        return f"PM2.5 is about {pm} µg/m³ at {start} and this trip can't move much. Wear an N95 mask for {p['activity'].lower()}."
+    return f"No safe outdoor time in this plan's window (best is about {whole(chosen['avg_pm2_5'])} µg/m³). Do {p['activity'].lower()} indoors instead."

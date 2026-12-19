@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from planner import avg_exposure, template_reason, to_hhmm, to_minutes
+from planner import avg_exposure, template_reason, to_hhmm, to_minutes, whole
 from rules import NON_SWAPPABLE_KINDS, category, verdict
 
 MODEL_ID = os.environ.get("MODEL_ID", "amazon.nova-lite-v1:0")
@@ -122,7 +122,7 @@ def _allowed_numbers(p: dict) -> set[str]:
     for o in [p.get("usual")] + p["options"]:
         if not o:
             continue
-        nums.add(str(round(o["avg_pm2_5"])))
+        nums.update({str(round(o["avg_pm2_5"])), str(whole(o["avg_pm2_5"]))})
         for t in (o["start"], o["end"]):
             h, m = (int(x) for x in t.split(":"))
             nums.update({str(h), f"{h:02d}", str(h % 12 or 12), str(m), f"{m:02d}", t})
@@ -241,6 +241,50 @@ def fallback_decisions(planned: dict) -> list[dict]:
             continue
         d = p["default"]
         out.append(_finalise(p, d["status"], d["start"], template_reason(p, d["status"], d["start"]), False))
+    return resolve_overlaps(planned, out)
+
+
+def _false_cleanest(reason: str, p: dict, chosen: dict | None) -> bool:
+    """True if the reason calls a time the cleanest when another allowed time is cleaner."""
+    if not chosen or "cleanest" not in reason.lower():
+        return False
+    return any(o["avg_pm2_5"] < chosen["avg_pm2_5"] for o in p.get("all_options", []) + p["options"])
+
+
+def resolve_overlaps(planned: dict, final: list[dict]) -> list[dict]:
+    """Nobody can be in two places: if moving a plan made it overlap another one for the same person,
+    give it the next cleanest safe time that is free."""
+    by_id = {p["id"]: p for p in planned["plans"] if "error" not in p}
+
+    def span(f):
+        return to_minutes(f["suggested_start"]), to_minutes(f["suggested_end"])
+
+    def hits(a, b, others):
+        return next((o for o in others if a < span(o)[1] and span(o)[0] < b), None)
+
+    out = list(final)
+    placed: list[dict] = []
+    # Plans that stayed put keep their time; moved plans fit around them.
+    order = sorted((i for i, f in enumerate(final) if "error" not in f and f["status"] != "indoor_swap"),
+                   key=lambda i: final[i]["status"] == "moved")
+    for i in order:
+        f, p = final[i], by_id[final[i]["id"]]
+        others = [o for o in placed if set(o["people"]) & set(f["people"])]
+        other = hits(*span(f), others)
+        if other and f["status"] == "moved":
+            free = [o for o in p.get("all_options", p["options"]) if o["verdict"] != "unsafe"
+                    and not hits(to_minutes(o["start"]), to_minutes(o["end"]), others)]
+            if free:
+                best = min(free, key=lambda o: o["avg_pm2_5"])
+                status = "kept" if p.get("usual") and best["start"] == p["usual"]["start"] else "moved"
+                who = " and ".join("you" if n.lower() == "me" else n for n in f["people"])
+                reason = (f"{p['activity']} at {best['start']} for {who}, so it doesn't clash with "
+                          f"{other['activity'].lower()}: PM2.5 about {whole(best['avg_pm2_5'])} µg/m³.")
+                f = _finalise(p, status, best["start"], reason, False)
+            else:
+                f = {**f, "reason": f"{f['reason']} This overlaps with {other['activity'].lower()}, so only one of them fits."}
+            out[i] = f
+        placed.append(f)
     return out
 
 
@@ -253,7 +297,7 @@ def _status_is_consistent(p: dict, status: str, start: str) -> bool:
         return start != usual_start
     if status == "mask":
         return p["kind"] in NON_SWAPPABLE_KINDS and start == usual_start
-    return True
+    return p["default"]["status"] == "indoor_swap"  # only when the rules found no safe time
 
 
 def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[dict], bool]:
@@ -307,11 +351,11 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
             out.append(_finalise(p, status, start, template_reason(p, status, start), False))
             continue
         reason, from_agent = clean_text(d.reason), True
-        if (not _reason_is_grounded(reason, p) or not _reason_is_good(reason, p)
+        if (status in ("mask", "indoor_swap") or _false_cleanest(reason, p, chosen) or not _reason_is_grounded(reason, p) or not _reason_is_good(reason, p)
                 or not _times_match(reason, p, d.start, spans)):
             reason, from_agent = template_reason(p, status, d.start), False
         out.append(_finalise(p, status, d.start, reason, from_agent))
-    return out, True
+    return resolve_overlaps(planned, out), True
 
 
 def answer_question(question: str, planned: dict, hourly: dict[int, float], final_plans: list[dict]) -> str:

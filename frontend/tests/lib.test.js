@@ -1,3 +1,4 @@
+import { OPENING_DATE, OPENING_HOURS, pmAt } from "../src/lib/openingDay.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -73,4 +74,11 @@ test("before and after bars use the same categories as the backend", async () =>
   const walk = response.plans.find((p) => p.people.includes("Papa"));
   assert.equal(dropPercent(walk), 55);
   assert.equal(dropPercent({ ...walk, status: "kept" }), null);
+});
+
+test("the opening screen uses the backend's saved Delhi forecast", () => {
+  const { hourly } = JSON.parse(readFileSync(new URL("../../backend/src/fixtures/delhi_2026-12-18.json", import.meta.url), "utf8"));
+  assert.deepEqual(OPENING_HOURS, hourly.pm2_5.filter((_, i) => hourly.time[i].startsWith(OPENING_DATE)));
+  assert.equal(Math.round(pmAt(7 * 60)), 91);
+  assert.equal(Math.round(pmAt(15 * 60)), 41);
 });

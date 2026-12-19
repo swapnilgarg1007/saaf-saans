@@ -1,0 +1,199 @@
+import { useEffect, useRef, useState } from "react";
+import { getShared, planDay, warmUp } from "./api.js";
+import DescribeDay from "./components/DescribeDay.jsx";
+import HowItWorks from "./components/HowItWorks.jsx";
+import OpeningScreen from "./components/OpeningScreen.jsx";
+import FamilyStep from "./components/FamilyStep.jsx";
+import Footer from "./components/Footer.jsx";
+import Header from "./components/Header.jsx";
+import LocationStep from "./components/LocationStep.jsx";
+import PlansStep, { newPlan } from "./components/PlansStep.jsx";
+import Results from "./components/Results.jsx";
+import { CITIES } from "./lib/cities.js";
+import { buildRequest, fromParsed, validate } from "./lib/request.js";
+import { istDate } from "./lib/time.js";
+import sample from "./mock/sample-request.json";
+
+function emptyForm() {
+  const people = [{ id: "p1", name: "", type: "healthy_adult" }];
+  return { replay: false, location: CITIES[0], date: istDate(1), people, plans: [newPlan([], people)] };
+}
+
+export default function App() {
+  const [form, setForm] = useState(emptyForm);
+  const [errors, setErrors] = useState({});
+  const [loading, setLoading] = useState(false);
+  const [failure, setFailure] = useState(null);
+  const [planned, setPlanned] = useState(null); // { request, result, shared?, expiresAt? }
+  const [opening, setOpening] = useState(() => new URLSearchParams(window.location.search).get("plan"));
+  const [sharedError, setSharedError] = useState("");
+  const formRef = useRef(null);
+
+  useEffect(() => {
+    warmUp();
+    if (!opening) return;
+    let cancelled = false;
+    getShared(opening)
+      .then((d) => !cancelled && setPlanned({ request: d.request, result: d.result, shared: true, expiresAt: d.expires_at }))
+      .catch((e) => {
+        if (cancelled) return;
+        setSharedError(e.message);
+        // Drop the broken link from the address bar so a reload doesn't show the error again.
+        window.history.replaceState(null, "", window.location.pathname);
+      })
+      .finally(() => !cancelled && setOpening(null));
+    return () => {
+      cancelled = true;
+    };
+    // Only on first load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const leaveShared = () => {
+    window.history.replaceState(null, "", window.location.pathname);
+    setPlanned(null);
+    setSharedError("");
+  };
+
+  /** Back to the filled-in form, not the top of the opening screen. */
+  const editPlans = () => {
+    setPlanned(null);
+    requestAnimationFrame(() => document.getElementById("manual")?.scrollIntoView({ block: "start" }));
+  };
+
+  const update = (patch) => {
+    setForm((f) => ({ ...f, ...patch }));
+    setErrors({});
+  };
+
+  const loadExample = () => {
+    update({
+      location: sample.location,
+      date: istDate(1),
+      people: structuredClone(sample.people),
+      plans: sample.plans.map((p) => ({ note: "", ...structuredClone(p) })),
+    });
+    setFailure(null);
+  };
+
+  const fillFromText = (parsed) => {
+    update(fromParsed(parsed));
+    setFailure(null);
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    requestAnimationFrame(() => document.getElementById("manual")?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" }));
+  };
+
+  const submit = async (extra = {}) => {
+    const found = validate(form);
+    setErrors(found);
+    setFailure(null);
+    if (Object.keys(found).length) {
+      requestAnimationFrame(() => {
+        const first = formRef.current?.querySelector(".error");
+        first?.scrollIntoView({ block: "center" });
+        // Put the keyboard on the first field that needs fixing.
+        const field = first?.closest("li, section, fieldset")?.querySelector("input:not([type=hidden]), select, textarea");
+        field?.focus({ preventScroll: true });
+      });
+      return;
+    }
+    const request = { ...buildRequest(form), ...extra };
+    setLoading(true);
+    try {
+      setPlanned({ request, result: await planDay(request) });
+    } catch (e) {
+      setFailure(e);
+      setTimeout(() => formRef.current?.querySelector(".failure")?.scrollIntoView({ block: "center" }), 50);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const changeReplay = (replay) => {
+    update({ replay });
+    setPlanned(null);
+  };
+
+  const landing = !opening && !planned;
+  const header = <Header replay={form.replay} onReplay={changeReplay} disabled={loading} tagline={!landing} />;
+
+  return (
+    <>
+      {landing && (
+        <OpeningScreen header={header}>
+          <DescribeDay onFill={fillFromText} onPlan={() => submit()} disabled={loading} />
+        </OpeningScreen>
+      )}
+      <div className="page">
+        {!landing && header}
+        {opening ? (
+          <main className="opening" aria-busy="true">
+            <p role="status">
+              <span className="haze-loader" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+              Opening the plan your family shared…
+            </p>
+          </main>
+        ) : planned ? (
+          <Results
+            request={planned.request}
+            result={planned.result}
+            shared={Boolean(planned.shared)}
+            expiresAt={planned.expiresAt}
+            onEdit={planned.shared ? leaveShared : editPlans}
+          />
+        ) : (
+          <main>
+            {sharedError && (
+              <p className="notice notice-top" role="alert">
+                {sharedError} You can plan your own day below.
+              </p>
+            )}
+            <div className="manual" id="manual">
+              <h2>Check the details</h2>
+              <p className="note">Fill these in yourself, or let the box at the top do it.</p>
+              <button type="button" className="button-quiet" onClick={loadExample} disabled={loading}>
+                Load Meera's example
+              </button>
+            </div>
+            <form
+              ref={formRef}
+              noValidate
+              aria-busy={loading}
+              onSubmit={(e) => {
+                e.preventDefault();
+                submit();
+              }}
+            >
+              <fieldset className="steps" disabled={loading}>
+                <LocationStep form={form} update={update} />
+                <FamilyStep form={form} update={update} errors={errors} />
+                <PlansStep form={form} update={update} errors={errors} />
+              </fieldset>
+              <div className="submit">
+                {failure && (
+                  <div className="failure" role="alert">
+                    <p>{failure.message}</p>
+                    {failure.retryWithoutAgent && (
+                      <button type="button" className="button-quiet" onClick={() => submit({ no_agent: true })}>
+                        Plan with fixed rules only
+                      </button>
+                    )}
+                  </div>
+                )}
+                <button type="submit" className="button-main button-plan" disabled={loading}>
+                  Plan my day
+                </button>
+                <p className="loading" role="status">
+                  {loading && <span className="haze-loader" aria-hidden="true"><i /><i /><i /><i /><i /></span>}
+                  {loading && (form.replay ? "Reading the saved smog forecast…" : form.date === istDate(1) ? "Reading tomorrow's smog forecast…" : "Reading the smog forecast…")}
+                </p>
+              </div>
+            </form>
+            <HowItWorks />
+          </main>
+        )}
+        <Footer result={planned?.result} />
+      </div>
+    </>
+  );
+}

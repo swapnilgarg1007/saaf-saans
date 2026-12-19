@@ -124,7 +124,9 @@ export default function DescribeDay({ onFill, onPlan, disabled }) {
   return (
     <section className="describe" aria-labelledby="describe-title">
       <div className="describe-head">
-        <h2 id="describe-title">Tell us about your family's day</h2>
+        <h2 id="describe-title">
+          <label htmlFor="describe-text">Who's going out, and when?</label>
+        </h2>
         <button
           type="button"
           className="button-link"
@@ -137,60 +139,58 @@ export default function DescribeDay({ onFill, onPlan, disabled }) {
           Try Meera's day
         </button>
       </div>
-      <label className="sr-only" htmlFor="describe-text">
-        Who goes out, when, and anything they have to work around
-      </label>
+      <p className="describe-hint">
+        {canSpeak ? "Type it, or speak in English or Hindi. " : ""}Mention health conditions and fixed times like school.
+      </p>
+      <div className={`composer ${listening ? "is-listening" : ""}`}>
       <textarea
         id="describe-text"
-        rows={3}
+        rows={2}
         maxLength={MAX}
         value={text}
         disabled={locked}
         readOnly={listening}
-        className={listening ? "is-listening" : ""}
-        placeholder={
-          canSpeak
-            ? "Type or tap the mic and say who goes out, when, and any health conditions. For example: “Papa has asthma and walks at 7.”"
-            : "Type who goes out, when, and any health conditions. For example: “Papa has asthma and walks at 7.”"
-        }
+        placeholder="Papa has asthma and walks at 7. Aarav has cricket at 6:30, then school from 8 to 2."
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) fill();
         }}
       />
-      {canSpeak && (
-        <div className="speak-row">
-          <button
-            type="button"
-            className={`button-mic ${listening ? "is-on" : ""}`}
-            onClick={listening ? stopMic : startMic}
-            disabled={locked || mic.starting}
-            aria-pressed={listening}
-            style={{ "--level": Math.min(1, mic.level * 4) }}
-          >
-            <MicIcon />
-            {mic.starting ? "Starting…" : mic.on ? "Stop" : "Speak"}
+        <div className="composer-bar">
+          {canSpeak && (
+            <button
+              type="button"
+              className={`button-mic ${listening ? "is-on" : ""}`}
+              onClick={listening ? stopMic : startMic}
+              disabled={locked || mic.starting}
+              aria-pressed={listening}
+              style={{ "--level": Math.min(1, mic.level * 4) }}
+            >
+              <MicIcon />
+              {mic.starting ? "Starting…" : mic.on ? "Stop" : "Speak"}
+            </button>
+          )}
+          {mic.on && (
+            <p className="composer-live" aria-hidden="true">
+              <span>{mic.language ? `Hearing ${LANGUAGE_NAMES[mic.language] || "you"}, ` : "Listening, "}</span>
+              {mic.left}s left
+            </p>
+          )}
+          <button type="button" className="button-main composer-go" onClick={fill} disabled={locked || mic.starting}>
+            {state.busy ? "Reading your day…" : "Fill in the form"}
           </button>
-          <p className="note speak-note" aria-live="polite">
-            {mic.on
-              ? `${mic.language ? `Hearing ${LANGUAGE_NAMES[mic.language] || "you"}. ` : "Listening… "}Tap Stop when you're done (${mic.left}s left).`
-              : "Speak in English or Hindi. Amazon Transcribe recognises the language and writes it down as you talk."}
-          </p>
         </div>
-      )}
-      <div className="describe-actions">
-        <button type="button" className="button-main" onClick={fill} disabled={locked}>
-          {state.busy ? "Reading your day…" : "Fill in the form"}
-        </button>
-        <p className="note">Mention health conditions, ages and fixed times like school or office. You can change anything before planning.</p>
       </div>
+      <p className="sr-only" aria-live="polite">
+        {mic.on ? `${mic.language ? `Hearing ${LANGUAGE_NAMES[mic.language] || "you"}` : "Listening"}. Press Stop when you're done.` : ""}
+      </p>
       <div role="status" aria-live="polite">
         {state.filled && (
           <div className="filled-row">
             <p className="filled">{state.filled}</p>
             {onPlan && (
               <button type="button" className="button-main" onClick={onPlan} disabled={disabled}>
-                Plan my day
+                {disabled ? "Reading the smog forecast…" : "Plan my day"}
               </button>
             )}
           </div>
