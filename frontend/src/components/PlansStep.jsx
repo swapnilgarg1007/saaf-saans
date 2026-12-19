@@ -40,10 +40,10 @@ function PlanFields({ plan, people, error, change, remove, close, fresh }) {
 
   return (
     <div className="plan-fields" id={id("fields")}>
-      <Field id={id("activity")} label="Activity" className="span-4">
+      <Field id={id("activity")} label="Activity">
         <input id={id("activity")} value={plan.activity} maxLength={60} autoFocus={fresh} autoComplete="off" placeholder="Morning walk" onChange={(e) => change({ activity: e.target.value })} />
       </Field>
-      <Field id={id("kind")} label="Kind" className="span-2">
+      <Field id={id("kind")} label="Kind">
         <Dropdown id={id("kind")} value={plan.kind} options={KINDS} onChange={(kind) => change({ kind })} />
       </Field>
       <Field id={id("usual")} label="Usually starts">

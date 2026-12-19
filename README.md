@@ -6,11 +6,11 @@
 
 **Live app: https://main.d2lukrq7qaq2tq.amplifyapp.com**
 
-**Demo video (2:32): YOUTUBE_LINK**
+**Demo video: YOUTUBE_LINK**
 
 Built for Winter Hacks 2026 (WeMakeDevs × AWS) by team **Frostbyte**: Swapnil Garg and Sibayan Mitra.
 
-![A day of Delhi smog drawn as a curve, with Papa's 7 AM walk moved to 3 PM](frontend/public/og.png)
+![Results page: 2 plans moved to cleaner air. Aarav's cricket goes from 6:30 AM and Papa's walk from 7 AM to 3 PM, when the smog drops below Papa's limit](docs/images/results.jpg)
 
 ## The problem
 
@@ -20,14 +20,21 @@ The air changes a lot within one day. On 19 December 2026 the forecast for Delhi
 
 ## What Saaf Saans does
 
+- **Shows the air right now.** The opening screen draws your city under its live PM2.5 forecast: the thicker the smog in the picture, the worse the air. Next to the forecast it shows what the nearest government monitor measured, for example *"Measured nearby: 142 at ITO (CPCB), 3.4 km away"*. One tap shows the cleanest hour ahead.
 - **Plans the family's day.** Add each outdoor plan and who's going. Saaf Saans moves each plan to the cleanest time that still fits, and explains why in one line, for example *"Move Papa's walk from 7 AM to 3 PM, when PM2.5 falls from about 91 to 41."*
 - **Reads plain words, typed or spoken.** *"Papa has asthma and walks at 7. Aarav has cricket 6:30 till 8, then school from 8 to 2."* fills in the whole form for the family to check. Tap **Speak** to say it in English or Hindi: Amazon Transcribe writes it down live as you talk.
+- **Draws the day as one picture.** The smog is a curve across 24 hours, with a dashed line at the limit of the most sensitive person going out. Arrows show where each plan moved.
 - **Shows the smog avoided.** For example "200 → 94 µg/m³·h": the PM2.5 level times the hours outdoors, before and after the moves, with each person's percentage.
-- **Checks the forecast against real monitors.** The 45 km model is compared with the nearest CPCB station's latest PM2.5 (through OpenAQ), and if the station reads higher, the next few hours are raised to match. A lower reading never lowers the forecast, so one sensor can't make bad air look safe. The results page names the station.
+- **Checks the forecast against real monitors.** The 45 km model is compared with the latest PM2.5 from a government station within 25 km (through OpenAQ). If the station reads higher, the next few hours are raised towards it. A lower reading never lowers the forecast, so one sensor can't make bad air look safe. The results page names the station.
 - **Works around real life.** School and office hours in a note are kept free. If no hour is safe, it suggests doing the activity indoors, or wearing an N95 for a commute that can't move.
-- **Speaks to the people at risk.** Amazon Polly reads each person's plan aloud in **Hindi** or English, with captions.
-- **Shares on WhatsApp.** A link that works for 7 days lets Papa open the plan on his own phone and press "Play for Papa".
-- **Answers follow-ups.** For example, "Can Papa still go at 8?" is answered from the same forecast.
+- **Speaks to the people at risk.** Amazon Polly reads each person's plan aloud in **Hindi** or English, with captions. The language switch sits next to every Play button.
+- **Shares on WhatsApp.** A link that works for 7 days lets Papa open the plan on his own phone. On a shared plan the voice comes first, with a **Play** button for each person.
+- **Answers follow-ups, in English or Hindi.** "Can Papa still go at 8?" or *"क्या आरव शाम 6 बजे खेल सकता है?"* is answered from the same forecast, with real numbers, in the language it was asked. It knows when a time has already passed today and when a time clashes with school, and it sends medical questions to a doctor.
+- **Easy to learn.** The **Help** button walks through each part of the page, on phones and computers.
+
+| Describe your day | Check the details |
+|---|---|
+| ![Opening screen: Delhi skyline in smog, PM2.5 91 at 7 AM, with a box to type or speak your day](docs/images/opening.jpg) | ![Planner: family members with their health type, and one line per outdoor plan](docs/images/planner.jpg) |
 
 ### Try it
 
@@ -41,10 +48,11 @@ Add [`?demo`](https://main.d2lukrq7qaq2tq.amplifyapp.com/?demo) to the address t
 
 ```mermaid
 flowchart LR
-  B["Family's browser<br/>React on AWS Amplify"] -->|"/plan /parse /speak /ask<br/>/listen /shared/{id}"| G["Amazon API Gateway<br/>HTTP API, rate-limited"]
+  B["Family's browser<br/>React on AWS Amplify"] -->|"/plan /parse /speak /ask /listen<br/>/station /shared/{id}"| G["Amazon API Gateway<br/>HTTP API, rate-limited"]
   B <-->|"microphone audio, live words<br/>(signed WebSocket from /listen)"| T["Amazon Transcribe<br/>streaming, en-IN / hi-IN"]
   G --> L["AWS Lambda<br/>Python 3.12"]
   L -->|"hourly PM2.5"| O[("Open-Meteo<br/>CAMS forecast")]
+  L -->|"latest station reading"| Q[("OpenAQ<br/>CPCB monitors")]
   L --> R["Fixed rules<br/>CPCB bands, busy times"]
   R -->|"up to 3 safe times per plan"| A["Strands agent<br/>Amazon Nova Lite on Bedrock"]
   A -->|"choice and reason"| C{"Code checks every<br/>time and number"}
@@ -53,7 +61,7 @@ flowchart LR
   E["Amazon EventBridge<br/>every 5 minutes"] -->|"keep warm"| L
 ```
 
-1. **Read the forecast.** Hourly PM2.5 for the city from the Copernicus (CAMS) model, through Open-Meteo.
+1. **Read the forecast.** Hourly PM2.5 for the city from the Copernicus (CAMS) model, through Open-Meteo. If a station within 25 km has a reading from the last 3 hours that is higher than the model, the forecast is raised, by at most 1.8 times. The correction fades over about 6 hours, because this morning's reading says little about tomorrow afternoon.
 2. **Score every start time with fixed rules.** India's CPCB air-quality bands decide good, ok or unsafe, using the limit of the most sensitive person going: 30 / 90 µg/m³ for children and elders, 30 / 60 for asthma or heart conditions, 60 / 120 for healthy adults. Busy times written in a note are kept free.
 3. **Choose and explain.** A [Strands Agents](https://strandsagents.com) agent running Amazon Nova Lite picks one of the safe times for each plan, respects notes, and writes the reason.
 4. **Check.** Code verifies the agent's output before anyone sees it (see below).
@@ -85,8 +93,11 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **Busy times are enforced twice.** Both the agent and the fixed rules read notes like "school 8 to 2". The code makes sure no activity starts during school or within 30 minutes of it ending.
 - **It still works without the AI.** If Bedrock is slow or unavailable, the app returns a rules-only plan instead of an error.
 - **The voice can't drift.** The spoken script comes from fixed templates, not the model.
+- **Follow-up answers are checked too.** Questions about a time, a plan, a mask or the cleanest hour are answered straight from the forecast, never by the model. The AI only answers general questions, and an answer that mentions a time the plan doesn't suggest, or a number that isn't in the forecast, is thrown away.
+- **No medical advice.** Questions about medicines, inhalers or symptoms, in English or Hindi, get "ask a doctor" instead of an answer.
+- **The API refuses bad requests,** such as a time window that ends before it starts, a plan with nobody going, or an impossible location.
 
-Each of these has a test. There are 89 backend tests in `backend/tests` and frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 94 backend tests in `backend/tests` and 19 frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 
@@ -95,9 +106,17 @@ Each of these has a test. There are 89 backend tests in `backend/tests` and fron
 - The API is rate-limited (5 requests per second, bursts of 10), so nobody can run up the Bedrock bill.
 - At demo scale it costs a few cents a day.
 
+## How accurate is it?
+
+We compared the app with official readings for Delhi on 19 December 2026:
+
+- **The daily level matches.** CPCB's city AQI at 7 AM was 231 ("Poor"). India's AQI is a 24-hour average, and 231 means PM2.5 of roughly 100 µg/m³. The model the app uses said 111 for 7 AM.
+- **Morning peaks are higher than the model.** Individual stations read well above 200 µg/m³ at dawn. A 45 km model smooths out local peaks, which is why Saaf Saans checks the nearest station and raises the next hours when the station reads higher, and shows the measured reading on the opening screen.
+- **The plan's advice holds either way.** What matters for a plan is *which hours are cleaner*. Calm, cold mornings trap smog and the afternoon sun clears it, and the model gets that shape right. Moving a walk from 7 AM to 3 PM cuts exposure even when the exact numbers are off.
+
 ## Limitations
 
-- The forecast is a global model (about 45 km grid, 3-hourly steps). It's good at *when* the air is cleanest in a day, and can be off on the exact value. Readings from CPCB monitoring stations can differ.
+- The forecast is a global model (about 45 km grid, 3-hourly steps). It's good at *when* the air is cleanest in a day, and can be off on the exact value, especially at morning peaks. The station check helps with the next few hours, not with a plan for tomorrow, and some places have no station with a fresh reading.
 - It covers India only, because times are planned in India time.
 - It's guidance based on a model forecast, not medical advice.
 
@@ -144,6 +163,7 @@ cd ..\frontend;  npm test;  npm run build
    sam build
    sam deploy --guided --region ap-southeast-2
    ```
+   When it asks for `OpenAQKey`, paste a free key from [OpenAQ](https://explore.openaq.org/register) to turn on the station check, or leave it empty to use the forecast alone. Never commit the key.
 2. Frontend: create an Amplify app from this repo, tick **monorepo**, set the app root to `frontend`, and set `VITE_API_URL` to the `ApiUrl` output.
 3. Lock the API to your site:
    ```powershell
@@ -157,7 +177,7 @@ cd ..\frontend;  npm test;  npm run build
 ```
 backend/    Python Lambda: rules, planner, Strands agent, voice, sharing (SAM template, tests)
 frontend/   React + Vite app hosted on Amplify (tests in frontend/tests)
-docs/       Notes for the team
+docs/       Screenshots and notes for the team
 ```
 
 ## Team Frostbyte
@@ -171,3 +191,4 @@ docs/       Notes for the team
 - Station readings: [OpenAQ](https://openaq.org/), from CPCB and other government monitors.
 - Typeface: Anek Latin by Ek Type, SIL Open Font License.
 - Demo video narration: Amazon Polly (Kajal), made with `backend/make_voiceover.py`.
+- AI coding tools: Claude by Anthropic helped write the code, tests and documentation.

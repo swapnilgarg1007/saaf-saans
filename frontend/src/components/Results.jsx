@@ -34,6 +34,8 @@ export default function Results({ request, result, onEdit, shared = false, expir
   const [lang, setLang] = useState("hi");
   const notice = forecastNotice(request, result);
   const scored = result.plans.filter((p) => !p.error);
+  // On a shared plan, each person can play their own part straight from the top of the page.
+  const people = [...new Set(scored.flatMap((p) => p.people || []))];
   const names = Object.fromEntries(request.plans.map((p) => [p.id, p.activity]));
   const byAgent = result.plans.some((p) => p.reason_source === "agent");
   const avoided = smogAvoided(result.plans);
@@ -59,7 +61,7 @@ export default function Results({ request, result, onEdit, shared = false, expir
           {expiresAt ? ` It's kept until ${new Date(expiresAt * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}.` : ""}
         </p>
       )}
-      <div className="glance">
+      <div className={`glance ${shared ? "is-shared" : ""}`}>
         {avoided && (
           <section className="avoided" aria-label="Smog avoided">
             <p className="avoided-num">
@@ -83,6 +85,10 @@ export default function Results({ request, result, onEdit, shared = false, expir
               <p>For family members who'd rather listen than read. Spoken by Amazon Polly.</p>
             </div>
             <LanguagePick name="voice-lang" lang={lang} onChange={setLang} />
+            {shared &&
+              people.map((name) => (
+                <VoiceButton key={name} plans={scored} person={name} lang={lang} date={result.date} label={`Play for ${name === "Me" ? "me" : name}`} className="voice-family" />
+              ))}
             <VoiceButton plans={scored} lang={lang} date={result.date} label="Play for the whole family" className="voice-family" />
           </div>
         )}

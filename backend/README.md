@@ -6,7 +6,7 @@ A Python 3.12 Lambda behind an API Gateway HTTP API, deployed with the SAM CLI.
 - `forecast.py`: Open-Meteo (CAMS) forecast, plus a saved real Delhi forecast for demo replay.
 - `planner.py`: scores every start time and picks up to 3 candidate times per plan.
 - `agent.py`: a Strands agent on Amazon Nova Lite (Bedrock). It chooses among the candidates and writes one-line reasons. Every choice and number it writes is checked, and the code falls back to the rules if anything is wrong.
-- `handler.py`: the Lambda routes: `POST /plan`, `POST /ask`, `POST /parse`, `POST /speak`, `GET /shared/{id}` and `GET /warm`.
+- `handler.py`: the Lambda routes: `POST /plan`, `POST /ask`, `POST /parse`, `POST /speak`, `POST /listen`, `GET /station`, `GET /shared/{id}` and `GET /warm`.
 - `text_parser.py`: plain words to people and plans (Nova Lite), with every field checked.
 - `voice.py`: the Hindi or English voice briefing. Fixed templates write the script, and Amazon Polly speaks it.
 
@@ -91,6 +91,10 @@ The `status` field is one of `kept`, `moved`, `indoor_swap` or `mask`.
 `POST /speak` takes `{"plans": <plans from the /plan response>, "person": "Papa", "lang": "hi"}`. `person` is optional (leave it out for the whole family), and `lang` is `hi` or `en`. It returns `{"text": "...", "audio_base64": "<mp3>", "content_type": "audio/mpeg", "voice": "Kajal (neural)"}`. If Polly is unavailable, `audio_base64` is `null` and `text` is still there to show.
 
 `POST /plan` also returns `share_id` when the plan was saved. `GET /shared/{share_id}` returns `{"request": ..., "result": ..., "expires_at": <unix time>}` for 7 days, then HTTP 404 with an `error`. The app opens these as `?plan=<share_id>`.
+
+`POST /listen` returns `{"url": "wss://...", "sample_rate": 16000, "max_seconds": 60}`: a signed Amazon Transcribe streaming URL, valid for 2 minutes, that recognises Indian English or Hindi. The browser streams the microphone to it directly.
+
+`GET /station?lat=28.61&lon=77.21` returns `{"station": {"name", "provider", "distance_km", "pm2_5", "measured_at", "measured_local"}}` for the nearest government monitor with a PM2.5 reading from the last 3 hours (through OpenAQ), or `{"station": null}`. It needs the `OpenAQKey` deploy parameter.
 
 `GET /warm` loads the heavy libraries and returns `{"warm": true}`. An EventBridge schedule sends `{"warm": true}` to the function every 5 minutes, and the page calls `/warm` when it opens.
 

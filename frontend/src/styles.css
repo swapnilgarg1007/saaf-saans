@@ -557,3 +557,14 @@ a.button-main:hover { background: var(--ink); }
   background: rgba(22, 41, 58, 0.55); padding: 0.35rem 0.6rem; border-radius: 8px; }
 .reading-station b { font-size: 1.05rem; }
 @media (max-width: 720px) { .reading-station { text-align: left; max-width: none; } }
+
+/* A shared plan: the voice comes first, with a button for each person */
+.glance.is-shared .listen { order: -1; grid-column: 1 / -1; }
+/* Phones: every other hour label, at a readable size, and short category names */
+@media (max-width: 640px) {
+  .ticks { font-size: 0.82rem; font-stretch: normal; }
+  .ticks span:nth-child(even) { visibility: hidden; }
+  .run-full { display: none; }
+  .run-abbr { display: inline; }
+  .run { font-size: 0.8rem; font-stretch: normal; }
+}
