@@ -24,9 +24,9 @@ function Pick({ label, options, value, onChange, disabled }) {
 /** A loop for the walk or jog in the plan, from where you are. `walk` comes from walkFor(). */
 export default function RouteFinder({ walk, place }) {
   const { slow } = walk;
-  const when = `For ${walk.who} at ${formatTime(walk.start)}${walk.mask ? ", with an N95" : ""}`;
-  const [mode, setMode] = useState(walk.mode);
-  const [minutes, setMinutes] = useState(walk.minutes);
+  const when = walk.must ? `Only if ${walk.who} must go out: ${formatTime(walk.start)}, with an N95` : `For ${walk.who} at ${formatTime(walk.start)}${walk.mask ? ", with an N95" : ""}`;
+  const [mode, setMode] = useState(walk.must ? "walk" : walk.mode);
+  const [minutes, setMinutes] = useState(walk.must ? 15 : walk.minutes);
   const [state, setState] = useState({ busy: "", error: "" });
   const [found, setFound] = useState(null); // { routes, style }
   const [pick, setPick] = useState(0);
@@ -97,10 +97,10 @@ export default function RouteFinder({ walk, place }) {
   };
 
   // Never hand someone a route on a day the plan says to stay in.
-  if (walk.indoors) {
+  if (walk.indoors && !walk.must) {
     return (
       <section className="route" aria-labelledby="route-title">
-        <h3 id="route-title">{walk.mode === "jog" ? "Jogging" : "Walking"} map</h3>
+        <h3 id="route-title">Walking and jogging map</h3>
         <p>No route this time: the air is above the limit for {walk.who}, so the plan is to stay indoors.</p>
       </section>
     );
@@ -117,11 +117,17 @@ export default function RouteFinder({ walk, place }) {
   return (
     <section className="route" aria-labelledby="route-title">
       <div className="route-ask">
-        <h3 id="route-title">{mode === "jog" ? "Jogging" : "Walking"} map</h3>
-        <p>{when}: a loop from where you are, through a park if there's one close by, keeping off main roads where it can.</p>
+        <h3 id="route-title">Walking and jogging map</h3>
+        {walk.must ? (
+          <p>
+            The plan is to stay indoors. <b>{when}.</b> Here's a short, slow loop near you. Don't jog: hard breathing takes in more smog.
+          </p>
+        ) : (
+          <p>{when}: a loop from where you are, through a park if there's one close by, keeping off main roads where it can.</p>
+        )}
         <div className="route-picks">
-          <Pick label="Walk or jog" options={MODES} value={mode} onChange={setMode} disabled={Boolean(state.busy || moving)} />
-          <Pick label="How long" options={LENGTHS.map((m) => [m, `${m} min`])} value={minutes} onChange={setMinutes} disabled={Boolean(state.busy || moving)} />
+          {!walk.must && <Pick label="Walk or jog" options={MODES} value={mode} onChange={setMode} disabled={Boolean(state.busy || moving)} />}
+          <Pick label="How long" options={(walk.must ? [15, 30] : LENGTHS).map((m) => [m, `${m} min`])} value={minutes} onChange={setMinutes} disabled={Boolean(state.busy || moving)} />
           <button type="button" className="button-main" onClick={find} disabled={Boolean(state.busy || moving)}>
             {state.busy || (found ? "Find again" : "Find a route")}
           </button>

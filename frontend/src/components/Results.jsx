@@ -133,7 +133,7 @@ export default function Results({ request, result, onEdit, onShared, shared = fa
         )}
         {!shared && (result.share_token || result.share_id) && <ShareBar request={request} result={result} onShared={onShared} />}
       </div>
-      {walk && (hasMap || walk.indoors) && <RouteFinder walk={walk} place={result.location} />}
+      {walk && (hasMap || (walk.indoors && !walk.must)) && <RouteFinder walk={walk} place={result.location} />}
       <div className="results-body">
         {cards}
         <AskChat request={request} plans={result.plans} ui={ui} />

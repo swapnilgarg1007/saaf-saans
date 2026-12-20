@@ -16,7 +16,7 @@ const STEPS = [
   { sel: ".timeline", title: "The day's smog", text: "The higher the shape, the dirtier the air. The dashed line is the limit of the most sensitive person, and the arrows show where each plan moved." },
   { sel: ".listen", title: "Hear the plan", text: "Pick \u0939\u093f\u0902\u0926\u0940 or English and play the plan aloud, for family members who would rather listen than read." },
   { sel: ".share", title: "Send it to the family", text: "Share a link on WhatsApp. It opens on any phone, with no account, and lasts 7 days." },
-  { sel: ".route", title: "Walking map", text: "When your plan has a walk or a jog, this finds a loop near you on a map, with a blue dot that follows you." },
+  { sel: ".route", title: "Walking and jogging map", text: "When your plan has a walk or a jog, this finds a loop near you on a map, with a blue dot that follows you." },
   { sel: ".cards", title: "Each plan", text: "The old and new time, the reason, and the PM2.5 before and after. Play reads one person's plan aloud." },
   { sel: ".chat", title: "Ask about this plan", text: "Ask follow-up questions, like \u201cCan Papa still go at 8?\u201d. Answers come from the same forecast." },
 ];

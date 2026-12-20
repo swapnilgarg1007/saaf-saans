@@ -17,10 +17,12 @@ export function walkFor(request, result) {
       who: going.map((p) => (p.name.toLowerCase() === "me" ? "you" : p.name)).join(" and "),
       minutes: LENGTHS.reduce((a, b) => (Math.abs(b - asked.duration_min) < Math.abs(a - asked.duration_min) ? b : a)),
       slow: going.some((p) => p.type !== "healthy_adult"),
-      start: plan.suggested_start,
+      start: plan.if_must?.start || plan.suggested_start,
       mask: Boolean(plan.mask_advised) || plan.status === "mask",
       indoors: plan.status === "indoor_swap",
+      // The card names a least bad time for a family that can't skip it. The map offers only a short walk then.
+      must: plan.status === "indoor_swap" && Boolean(plan.if_must),
     });
   }
-  return found.find((w) => !w.indoors) || found[0] || null;
+  return found.find((w) => !w.indoors) || found.find((w) => w.must) || found[0] || null;
 }

@@ -53,6 +53,7 @@ const STRINGS = {
       }, still above the limit. Keep it short and wear an N95.`,
     calendar: "Add to calendar",
     whyTitle: "Why this time?",
+    whyIndoors: "Why indoors?",
     whyIntro: (names, limit, agent, kept) =>
       `Fixed rules scored every start time against ${names.map((n) => (n === "Me" ? "your" : `${n}'s`)).join(" and ")} limit of ${limit} µg/m³ and offered these. ${
         agent ? "Nova Pro picked one, and code checked every time and number in its reason against this list." : kept ? "The usual time is close enough to the cleanest, so it stays." : "The rules picked the cleanest that fits."
@@ -118,6 +119,7 @@ const STRINGS = {
       }। यह फिर भी सीमा से ज़्यादा है। थोड़ी देर के लिए जाइए और N95 पहनिए।`,
     calendar: "कैलेंडर में जोड़िए",
     whyTitle: "यही समय क्यों?",
+    whyIndoors: "घर के अंदर क्यों?",
     whyIntro: (names, limit, agent, kept) =>
       `तय नियमों ने हर समय को ${names.map((n) => (n === "Me" ? "आप" : n)).join(" और ")} की सीमा ${limit} µg/m³ से जाँचा और ये समय दिए। ${
         agent ? "Nova Pro ने इनमें से एक चुना, और कोड ने उसका हर समय और अंक इस सूची से मिलाया।" : kept ? "रोज़ का समय सबसे साफ़ समय के क़रीब है, इसलिए वही रहा।" : "नियमों ने सबसे साफ़ समय चुना।"

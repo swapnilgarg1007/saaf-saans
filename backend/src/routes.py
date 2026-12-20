@@ -155,9 +155,7 @@ def suggest(lat: float, lon: float, mode: str, minutes: int, slow: bool, places=
 
 def map_style() -> str | None:
     """The Amazon Location map for the browser. The key can only read map tiles, and only for our site."""
-    name = os.environ.get("MAP_KEY_NAME")
-    if not name:
-        return None
+    name = os.environ.get("MAP_KEY_NAME") or "saaf-saans-map"  # the name setup_map.ps1 and the template both give it
     if name not in _KEY:
         _KEY[name] = _client("location").describe_key(KeyName=name)["Key"]
     return (f"https://maps.geo.{_region()}.amazonaws.com/v2/styles/Standard/descriptor"

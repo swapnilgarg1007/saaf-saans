@@ -95,3 +95,42 @@ def test_the_way_home_is_not_the_way_there():
     assert name("Bike to office", "I ride my bike to office at 9 and come back from office at 6") == "Bike ride to office"
     assert name("Drive to office", "I leave for office at 9") == "Drive to office"
     assert name("Walk to school", "Aarav walks to school at 8") == "Walk to school"
+
+
+def test_indoor_and_mask_reasons_read_like_a_person_wrote_them():
+    hourly = {h: 170.0 - 100 * (13 <= h <= 15) for h in range(25)}
+    plans = [{"id": "a1", "activity": "Morning walk", "kind": "exercise", "usual_start": "07:00", "duration_min": 45, "people": ["p1"], "window": {"earliest": "06:00", "latest": "20:00"}},
+             {"id": "a2", "activity": "Bike ride to office", "kind": "commute", "usual_start": "09:00", "duration_min": 40, "people": ["p3"], "window": {"earliest": "08:00", "latest": "10:40"}}]
+    walk, ride = agent_mod.fallback_decisions(planner.plan_day(PEOPLE, plans, hourly))
+    assert walk["reason"] == "Even the cleanest time that fits is about 70 µg/m³, above Papa's limit of 60. Keep Papa's morning walk indoors."
+    assert walk["if_must"] and ride["reason"].endswith("Wear an N95 on the way.")
+
+
+def test_the_setup_script_sends_aws_valid_requests():
+    """setup_map.ps1 is the way in when CloudFormation isn't: check its JSON and names against AWS's definitions and the template."""
+    import json
+    import re
+    from botocore.session import Session
+    from botocore.validate import ParamValidator
+    here = os.path.join(os.path.dirname(__file__), "..")
+    with open(os.path.join(here, "setup_map.ps1"), encoding="utf-8") as f:
+        script = f.read()
+    fill = {"${Region}": "ap-southeast-2", "${account}": "123456789012", "$Site": "https://x.example", "$KeyName": "saaf-saans-map"}
+    texts = []
+    for raw in re.findall(r'Save-Json "[^"]+" "((?:[^"]|"")*)"', script):
+        raw = raw.replace('""', '"')
+        for k, v in fill.items():
+            raw = raw.replace(k, v)
+        texts.append(json.loads(raw))
+    rules, policy = texts
+    s = Session()
+    check = lambda svc, op, args: ParamValidator().validate(args, s.get_service_model(svc).operation_model(op).input_shape).has_errors()  # noqa: E731
+    assert not check("location", "CreateKey", {"KeyName": "saaf-saans-map", "NoExpiry": True, "Restrictions": rules})
+    assert not check("iam", "PutRolePolicy", {"RoleName": "r", "PolicyName": "SaafSaansMap", "PolicyDocument": json.dumps(policy)})
+    assert not check("apigatewayv2", "CreateRoute", {"ApiId": "a", "RouteKey": "POST /route", "Target": "integrations/x"})
+    with open(os.path.join(here, "template.yaml"), encoding="utf-8") as f:
+        template = f.read()
+    for statement in policy["Statement"]:
+        assert statement["Action"] in template
+    with open(os.path.join(here, "src", "routes.py"), encoding="utf-8") as f:
+        assert '"saaf-saans-map"' in f.read()

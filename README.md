@@ -20,7 +20,7 @@ The air changes a lot within one day. In the forecast issued on 18 December 2026
 
 ## What Saaf Saans does
 
-- **Shows the air right now.** The opening screen draws your city under its live PM2.5 forecast: the thicker the smog in the picture, the worse the air. Next to the forecast it shows what the nearest government monitor measured, for example *"Measured nearby: 142 at ITO (CPCB), 3.4 km away"*. One tap shows the cleanest hour ahead.
+- **Shows the air right now.** The opening screen draws your city under its live PM2.5 forecast: the thicker the smog in the picture, the worse the air. Next to the forecast it shows what the nearest government monitor measured, for example *"Measured nearby, 1:30 PM: 76. Lodhi Road, New Delhi, 2.6 km away"*. One tap shows the cleanest hour ahead.
 - **Plans the family's day.** Add each outdoor plan and who's going. Saaf Saans moves each plan to the cleanest time that still fits, and explains why in one line, for example *"Move Papa's walk from 7 AM to 3 PM, when PM2.5 falls from about 92 to 43."*
 - **Reads plain words, typed or spoken.** *"Papa has asthma and walks at 7. Aarav has cricket 6:30 till 8, then school from 8 to 2."* fills in the whole form for the family to check. Tap **Speak** to say it in English or Hindi: Amazon Transcribe writes it down live as you talk.
 - **Draws the day as one picture.** The smog is a curve across 24 hours, with a dashed line at the limit of the most sensitive person going out. Arrows show where each plan moved.
@@ -30,7 +30,7 @@ The air changes a lot within one day. In the forecast issued on 18 December 2026
 - **Speaks to the people at risk.** Amazon Polly reads each person's plan aloud in **Hindi** or English, with captions. One language switch sets every Play button.
 - **Your exact area.** Type a neighbourhood ("Dwarka", "Indirapuram") or use the phone's location, accurate to about 100 m. A **Where the numbers come from** box shows the spot used, the forecast model, and the government monitor it was checked against, with its distance, latest reading and a map link.
 - **Shares on WhatsApp.** Nothing is stored until you tap **Make a share link**; then a link that works for 7 days lets Papa open the plan on his own phone, and a copy stays on his phone for a weak connection. **Add to calendar** turns each new time into a reminder. The sender adds their name, so Papa can tell whose plan is whose. A shared plan opens in **Hindi** (with a switch to English), and the voice comes first, with a **Play** button for each person.
-- **Finds the route.** When the plan has a walk or a jog, a map suggests a loop of the right length from where you are, through a nearby park if there is one and off main roads where it can. Tap **Start** and a blue dot follows you, with distance, time and pace. It never claims one street has cleaner air than another, and it offers no route when the plan says to stay indoors.
+- **Finds the route.** When the plan has a walk or a jog, a map suggests a loop of the right length from where you are, through a nearby park if there is one and off main roads where it can. Tap **Start** and a blue dot follows you, with distance, time and pace. It never claims one street has cleaner air than another, and when the plan says to stay indoors it offers only a short walk at the least bad time, or nothing if even that is too smoggy.
 - **Answers follow-ups, in English or Hindi.** "Can Papa still go at 8?" or *"क्या आरव शाम 6 बजे खेल सकता है?"* is answered from the same forecast, with real numbers, in the language it was asked. It also answers "in the evening" or "tonight" from the rules, understands "now" and "noon", knows when a time has already passed or clashes with school, never contradicts the plan on a bad day, and sends questions about symptoms or medicines to a doctor.
 - **Easy to learn.** The **Help** button walks through each part of the page, on phones and computers.
 
@@ -43,7 +43,7 @@ The air changes a lot within one day. In the forecast issued on 18 December 2026
 1. Open the [live app with the saved demo day](https://main.d2lukrq7qaq2tq.amplifyapp.com/?demo): one real Delhi forecast saved on 18 December 2026, with the same numbers as the video.
 2. Click **Try Meera's day**, then **Fill in the form**, then **Plan my day**.
 3. Press **Play for Papa** to hear it in Hindi. Then type a name, tap **Make a share link** and **Send on WhatsApp**.
-4. Tap **Find a route** in the **Walking map** box to get a loop for Papa's walk.
+4. Tap **Find a route** in the **Walking and jogging map** box to get a loop for Papa's walk.
 
 For today's air, open the [live app](https://main.d2lukrq7qaq2tq.amplifyapp.com) without `?demo`. On the worst days in Delhi no hour is clean enough for children, elders or anyone with asthma, so the plan says to stay indoors.
 
@@ -105,7 +105,7 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **No medical advice.** Questions about medicines, inhalers or symptoms ("Papa is coughing, can he walk at 3?"), in English or Hindi, get "ask a doctor" instead of an answer.
 - **The API refuses bad requests,** such as a time window that ends before it starts, a plan with nobody going, an impossible location, or fields of the wrong type. Malformed requests get a 400, never a crash, and voice text has the same length limits as the form.
 
-Each of these has a test. There are 309 backend tests in `backend/tests` and 36 frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 311 backend tests in `backend/tests` and 37 frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 

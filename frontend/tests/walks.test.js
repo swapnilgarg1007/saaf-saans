@@ -35,3 +35,11 @@ test("distance ignores rough GPS readings and standing still", () => {
   const line = [[77.2, 28.6], [77.2, 28.61]];
   assert.ok(Math.abs(metres(line[0], along(line, 300)) - 300) < 1);
 });
+
+test("when the plan is indoors, a short walk is offered only if the card names a time", () => {
+  const [request, result] = make(["Morning walk", "p1", { status: "indoor_swap" }]);
+  assert.equal(walkFor(request, result).must, false);
+  result.plans[0].if_must = { start: "14:00" };
+  const walk = walkFor(request, result);
+  assert.deepEqual([walk.must, walk.start], [true, "14:00"]);
+});

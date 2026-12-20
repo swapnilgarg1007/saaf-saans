@@ -40,20 +40,20 @@ function WhySafe({ plan, tx }) {
   return (
     <details className="why-safe">
       <summary>
-        {tx.whyTitle} <ChevronIcon />
+        {plan.status === "indoor_swap" ? tx.whyIndoors : tx.whyTitle} <ChevronIcon />
       </summary>
       <p className="note">
         {tx.whyIntro(plan.people, plan.limit, plan.decision_source === "agent" || plan.reason_source === "agent", plan.status === "kept")}
       </p>
       <ul>
         {options.map((o) => (
-          <li key={o.start} className={o.start === plan.suggested_start ? "why-picked" : undefined}>
+          <li key={o.start} className={o.start === plan.suggested_start && plan.status !== "indoor_swap" ? "why-picked" : undefined}>
             <b>
               {tx.span(o.start, o.end)}
             </b>
             <span className={`dot air-${o.color}`} aria-hidden="true" />
             {Math.round(o.avg_pm2_5)} µg/m³, {tx.verdict[o.verdict] || o.verdict}
-            {o.start === plan.suggested_start && <em> {tx.picked}</em>}
+            {o.start === plan.suggested_start && plan.status !== "indoor_swap" && <em> {tx.picked}</em>}
           </li>
         ))}
       </ul>

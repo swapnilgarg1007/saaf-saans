@@ -518,11 +518,11 @@ def _template_reason(p: dict, status: str, start: str) -> str:
     if status == "mask":
         pm = whole(chosen["avg_pm2_5"])
         if verdict(chosen["avg_pm2_5"], p["limits"]) == "unsafe":
-            return f"The air around {start} is above the safe level (about {pm} µg/m³) and this trip can't move much. Wear an N95 mask for {p['activity'].lower()}."
-        return f"PM2.5 is about {pm} µg/m³ at {start} and this trip can't move much. Wear an N95 mask for {p['activity'].lower()}."
+            return f"The air around {start} is above the safe level (about {pm} µg/m³) and this trip can't move much. Wear an N95 on the way."
+        return f"PM2.5 is about {pm} µg/m³ at {start} and this trip can't move much. Wear an N95 on the way."
     gone = (f"{usual['start']} has already passed. " if usual and p.get("usual_time_gone") else "")
-    return (f"{gone}No outdoor time in this plan's window is within {who} limit of {p['limits']['limit']}: even the cleanest is about "
-            f"{whole(chosen['avg_pm2_5'])} µg/m³. Do {p['activity'].lower()} indoors instead.")
+    return (f"{gone}Even the cleanest time that fits is about {whole(chosen['avg_pm2_5'])} µg/m³, above {who} limit of "
+            f"{p['limits']['limit']}. Keep {who} {p['activity'].lower()} indoors.")
 
 
 def if_must(p: dict, start: str) -> dict | None:

@@ -170,9 +170,13 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
                 </p>
                 {station && at < 1 && (
                   <p className="reading-station">
-                    Measured nearby: <b>{station.pm2_5}</b> at {station.name}
-                    {station.provider && !station.name.includes(station.provider) ? ` (${station.provider})` : ""}, {station.distance_km} km
-                    away, {formatTime(station.measured_local)}
+                    <span>
+                      Measured nearby, {formatTime(station.measured_local)}: <b>{station.pm2_5}</b>
+                    </span>
+                    {/* "Fort William, Kolkata - WBPCB" without the agency, which "Where the numbers come from" names */}
+                    <span>
+                      {station.name.replace(/\s+-\s+[^-]+$/, "")}, {station.distance_km} km away
+                    </span>
                   </p>
                 )}
               </>
@@ -182,10 +186,10 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
                 <button type="button" className="reading-best" onClick={toggle}>
                   {showAhead
                     ? replay ? "Back to 7 AM" : "Back to now"
-                    : `Cleanest hour ahead: ${formatTime(toHHMM(best.minutes % 1440))}${best.tomorrow ? " tomorrow" : ""}, ${Math.round(best.pm)}`}
+                    : `Cleanest ahead: ${formatTime(toHHMM(best.minutes % 1440))}${best.tomorrow ? " tomorrow" : ""}, ${Math.round(best.pm)}`}
                 </button>
               ) : (
-                <p className="reading-none">This is about as clean as the next day gets</p>
+                <p className="reading-none">Nothing much cleaner ahead</p>
               ))}
           </section>
         </div>

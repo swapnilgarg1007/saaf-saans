@@ -132,7 +132,7 @@ def test_a_true_after_school_stays(monkeypatch):
     "Papa's walk must move indoors, as 14:00 is the least bad time with PM2.5 at 75 instead of 172."])
 def test_confusing_indoor_reasons_are_replaced(monkeypatch, reason):
     (walk,) = with_agent(monkeypatch, {"id": "a1", "busy": [], "status": "indoor_swap", "start": "14:00", "reason": reason}, plan(), hourly=BAD)
-    assert walk["reason_source"] == "rules" and walk["reason"].startswith("No outdoor time")
+    assert walk["reason_source"] == "rules" and walk["reason"].startswith("Even the cleanest time")
 
 
 def test_least_bad_and_cannot_move_must_be_true(monkeypatch):
