@@ -285,7 +285,8 @@ def test_chat_does_not_judge_windows_or_purifiers():
     for q in ("is it ok to open windows at 3 pm?", "Should we use an air purifier?", "क्या खिड़की खोल सकते हैं?"):
         a = ask(q)
         assert not a.startswith(("Yes", "हाँ", "The plan is")) and ("only covers" in a or "सिर्फ़" in a), a
-    assert ask("What can Papa do indoors instead?") is None  # the AI may answer this one, and is checked
+    assert "yoga" in ask("What can Papa do indoors instead?")
+    assert ask("How far should Papa walk?") is None  # the AI may answer this one, and is checked
     assert ask("Why is morning air bad?").startswith("On cold, still")
     assert ask("How much cleaner is the new time?").startswith("About 53% cleaner")
     assert ask("Papa is coughing, can he sit by the window?") == MEDICAL_ANSWER

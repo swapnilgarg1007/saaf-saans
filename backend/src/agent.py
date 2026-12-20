@@ -101,7 +101,7 @@ def _agent_view(planned: dict) -> list[dict]:
             "busy_times_from_note": p.get("busy", []),
             "candidates": [{**o, "pct_cleaner_than_usual": _pct(p.get("usual"), o)} for o in p["options"]],
             "rule_default": p["default"],
-            "least_bad_if_must": if_must(p),
+            "least_bad_if_must": if_must(p, p["default"]["start"]),
         })
     return view
 
@@ -125,7 +125,7 @@ def clean_text(text: str) -> str:
 def _allowed_numbers(p: dict) -> set[str]:
     nums = {"2", "5", "2.5", "95", "1", "0", "30"}  # PM2.5, N95, "one", 30-minute buffer
     nums.update(re.findall(r"\d+", p.get("note") or ""))  # times the family wrote in the note
-    must = if_must(p) if p.get("all_options") else None
+    must = if_must(p, p["default"]["start"]) if p.get("all_options") else None
     for o in [p.get("usual"), must] + p["options"]:
         if not o:
             continue
@@ -173,6 +173,22 @@ def _parse_busy(busy) -> list[tuple[int, int]]:
 
 
 TRAVEL_BUFFER_MIN = 30
+
+
+# Words from the data the model was shown ("usual_time_not_allowed"), or "You, move your run".
+_AWKWARD = re.compile(r"\b(?:not allowed|candidates?|verdict|rule default)\b|^You\b", re.I)
+MUCH_CLEANER = 5.0  # µg/m³
+
+
+def usual_start(p: dict) -> str | None:
+    return p["usual"]["start"] if p.get("usual") else None
+
+
+def _no_labels(reason: str, p: dict) -> str:
+    """The model copies the health label it was shown: "Papa (Elder)'s walk" -> "Papa's walk"."""
+    for m in p["people"]:
+        reason = re.sub(rf"\s*\(\s*{re.escape(m['label'])}\s*\)", "", reason, flags=re.I)
+    return reason
 
 
 def _agent_spans(p: dict, d) -> list[tuple[int, int]]:
@@ -255,7 +271,7 @@ def _finalise(p: dict, status: str, start: str, reason: str, agent_used: bool, d
         # Nova Lite's choice was accepted, even when its wording was replaced by the template.
         "decision_source": "agent" if (agent_used or decided) else "rules",
         "limit": p["limits"]["limit"],
-        **({"if_must": if_must(p)} if status == "indoor_swap" else {}),
+        **({"if_must": if_must(p, start)} if status == "indoor_swap" else {}),
         "mask_advised": status == "mask" or (status != "indoor_swap" and chosen["avg_pm2_5"] > MASK_ABOVE),
     }
 
@@ -359,7 +375,7 @@ def _indoor_reason_problem(reason: str, p: dict) -> str | None:
     allowed = set(_times_in(p.get("note") or ""))
     if p.get("usual"):
         allowed.add(to_minutes(p["usual"]["start"]))
-    must = if_must(p)
+    must = if_must(p, p["default"]["start"])
     if must:
         allowed.add(to_minutes(must["start"]))
     if not _times_in(reason) <= allowed:
@@ -432,7 +448,17 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
             status, start = default["status"], default["start"]
             out.append(_finalise(p, status, start, template_reason(p, status, start), False))
             continue
-        reason, from_agent = _drop_half_claim(clean_text(d.reason)), True
+        # The promise is the cleanest time that fits, so a clearly dirtier pick is replaced.
+        fits = [o for o in p.get("all_options", p["options"]) if _open(o, p, spans) and o["verdict"] != "unsafe"]
+        if status == "moved" and chosen and fits and chosen["avg_pm2_5"] > cleanest(fits)["avg_pm2_5"] + MUCH_CLEANER:
+            best = cleanest(fits)
+            log_rejected(p["id"], f"chose {d.start}, but {best['start']} is much cleaner", d.reason)
+            status = "kept" if usual_start(p) == best["start"] else "moved"
+            out.append(_finalise(p, status, best["start"], template_reason(p, status, best["start"]), False))
+            continue
+        if status == "indoor_swap" and default["status"] == "indoor_swap":
+            chosen, d.start = default, default["start"]  # the cleanest time, whichever one the model named
+        reason, from_agent = _drop_half_claim(_no_labels(clean_text(d.reason), p)), True
         usual = p.get("usual")
         why = (_indoor_reason_problem(reason, p) if status == "indoor_swap"
                else "mask reason doesn't mention the N95" if status == "mask" and not MASK_WORDS.search(reason)
@@ -441,6 +467,7 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
                                                                 and chosen["avg_pm2_5"] >= usual["avg_pm2_5"]
                                                                 and _CLEANER_CLAIM.search(reason))
                else "number not in the forecast" if not _reason_is_grounded(reason, p)
+               else "awkward wording" if _AWKWARD.search(reason)
                else "too vague (no name, number or under 10 words)" if not _reason_is_good(reason, p)
                else "time not in the plan" if status != "indoor_swap" and not _times_match(reason, p, d.start, spans)
                else None)
@@ -448,6 +475,8 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
             why = "number not in the forecast"
         if not why and status in ("mask", "indoor_swap") and not _reason_is_good(reason, p):
             why = "too vague (no name, number or under 10 words)"
+        if not why and status in ("mask", "indoor_swap") and _AWKWARD.search(reason):
+            why = "awkward wording"
         if why:
             log_rejected(p["id"], why, reason)
             reason, from_agent = template_reason(p, status, d.start), False

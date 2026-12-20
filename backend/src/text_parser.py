@@ -108,6 +108,28 @@ _ELDERS = {"papa", "mummy", "mumma", "dadi", "nani", "dada", "nana", "dadaji", "
 _PREGNANT = re.compile(r"\bpregnan\w*|गर्भवती|\bgarbhvati\b", re.I)
 
 
+def _person_id(name: str, ids: dict[str, str], people: list[dict]) -> str | None:
+    """The id for a name in a plan. "our baby" is "Baby"; someone the model forgot to list is added."""
+    words = re.findall(r"[^\W\d_]+", name.lower())
+    key = " ".join(words)
+    if name.lower().strip() in ids:
+        return ids[name.lower().strip()]
+    for known, pid in ids.items():
+        if known in words or (key and key in known.split()):
+            return pid
+    plain = " ".join(w for w in words if w not in {"my", "our", "the", "a", "his", "her"})
+    kind = "child" if set(plain.split()) & _CHILDREN else "elder" if plain in _ELDERS else None
+    if not kind or len(people) >= MAX_ITEMS:  # a name nobody described: the family is told it was skipped
+        return None
+    pid = f"p{max((int(p['id'][1:]) for p in people), default=0) + 1}"
+    people.append({"id": pid, "name": plain[:1].upper() + plain[1:30], "type": kind})
+    ids[plain] = pid
+    return pid
+
+
+_CHILDREN = {"baby", "son", "daughter", "kid", "kids", "child", "children", "beta", "beti", "boy", "girl", "toddler", "bachcha", "bachche"}
+
+
 def _split(text: str) -> list[str]:
     return re.split(r"[,;।\n]|\.(?!\d)|\b(?:and|aur|then|but)\b|और", text)
 
@@ -163,7 +185,7 @@ def to_request(day: ParsedDay, text: str = "") -> tuple[list[dict], list[dict], 
         if not start:
             warnings.append(f"Skipped \"{plan.activity}\": no clear start time.")
             continue
-        members = [ids[n.lower().strip()] for n in plan.people if n.lower().strip() in ids]
+        members = [pid for pid in (_person_id(n, ids, people) for n in plan.people) if pid]
         if not members:
             warnings.append(f"Skipped \"{plan.activity}\": couldn't tell who is going.")
             continue

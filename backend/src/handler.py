@@ -366,7 +366,7 @@ def handle_ask(body) -> dict:
             print(f"ask failed: {e}")
             answer = None
     if not answer:
-        answer = ("I can't answer that right now. Try asking about a time, like \"Can Papa go at 8?\", "
+        answer = ("I can only help with the times and air in this plan. Try asking about a time, like \"Can Papa go at 8?\", "
                       "or \"What's the cleanest hour?\". The plan above is still valid.")
     return _response(200, {"answer": answer})
 

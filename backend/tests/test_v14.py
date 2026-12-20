@@ -1,72 +1,112 @@
-"""v14: Nova Lite now explains indoor and mask plans too (they were always rule wording), commutes only
-move for a real gain, and a passed usual time is named on indoor cards. Offline, like the rest."""
-import os
-import sys
+"""Found by testing v13 on the live backend, with the real Nova Lite."""
+import random
 
-sys.path.insert(0, os.path.dirname(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+import pytest
 
-import agent as agent_mod  # noqa: E402
-import planner  # noqa: E402
-from test_v13 import BAD, DELHI, PEOPLE, plan, run, with_agent  # noqa: E402
+from test_v13 import DELHI, PEOPLE, _parse, agent_mod, ask, plan, planner, run, with_agent
+from answers import MEDICAL_ANSWER, MEDICAL_ANSWER_HI
+from voice import line_for
 
-
-def decision(**k):
-    return agent_mod.Decision(**{"id": "a1", "busy": [], **k})
+FAMILY = [plan(), plan("p2", "a2", "06:30", 90, "sport", "School 8 to 2", activity="Cricket"),
+          plan("p3", "a3", "09:00", 40, "commute", activity="Bike commute", window=("08:00", "10:40"))]
 
 
-def test_a_good_indoor_reason_from_nova_lite_is_kept(monkeypatch):
-    reason = "Papa should walk indoors today: even the cleanest outdoor air is about 73 µg/m³, above his limit of 60."
-    (walk,) = with_agent(monkeypatch, decision(status="indoor_swap", start="14:00", reason=reason), plan(), hourly=BAD)
-    assert walk["status"] == "indoor_swap" and walk["reason_source"] == "agent" and walk["decision_source"] == "agent"
-    assert walk["reason"] == reason
+@pytest.mark.parametrize("q", [
+    "Papa ko saans lene mein dikkat ho rahi hai", "Papa saans nahi le pa rahe", "Papa is struggling to breathe", "it hurts to breathe",
+    "Aarav is breathing fast", "his lips are blue", "Papa ki saans phool rahi hai", "Papa fainted", "dum ghut raha hai", "Papa can not breathe at 3 PM"])
+def test_breathing_trouble_always_gets_the_medical_answer(q):
+    assert ask(q) == MEDICAL_ANSWER
 
 
-def test_an_indoor_reason_may_name_the_least_bad_time_but_no_other(monkeypatch):
-    ok = "Keep Papa's walk indoors: the cleanest air is about 73 µg/m³, over his limit of 60. If he must go out, 2 PM is the least bad."
-    (walk,) = with_agent(monkeypatch, decision(status="indoor_swap", start="14:00", reason=ok), plan(), hourly=BAD)
-    assert walk["reason_source"] == "agent"
-    bad = "Keep Papa's walk indoors: the cleanest air is about 73 µg/m³, over his limit of 60. Try 6 PM instead."
-    (walk,) = with_agent(monkeypatch, decision(status="indoor_swap", start="14:00", reason=bad), plan(), hourly=BAD)
-    assert walk["reason_source"] == "rules" and walk["decision_source"] == "agent" and "6 PM" not in walk["reason"]
+def test_breathing_trouble_in_hindi_and_no_false_alarm():
+    assert ask("पापा को साँस लेने में दिक्कत है") == ask("पापा सांस नहीं ले पा रहे") == MEDICAL_ANSWER_HI
+    assert ask("Can Papa breathe better at 3 PM?").startswith("Yes.")
 
 
-def test_an_indoor_reason_with_made_up_numbers_or_no_indoors_is_replaced(monkeypatch):
-    for reason in ("Papa should stay indoors today: PM2.5 is about 33 µg/m³ outside, above his limit of 60.",
-                   "Papa's walk should wait: the cleanest air today is about 73 µg/m³, above his limit of 60."):
-        (walk,) = with_agent(monkeypatch, decision(status="indoor_swap", start="14:00", reason=reason), plan(), hourly=BAD)
-        assert walk["reason_source"] == "rules" and walk["reason"] != reason
+@pytest.mark.parametrize("activity,note", [("Scooter ride home", "Commute from office at 6 PM"), ("Ghar wapas", ""), ("Return trip", ""), ("Commute", "Walks home at 6")])
+def test_nobody_leaves_work_early_for_cleaner_air(activity, note):
+    planned, (ride,) = run(plan("p3", start="18:00", dur=40, kind="commute", activity=activity, note=note, window=("17:00", "19:40")))
+    assert ride["suggested_start"] >= "18:00" and all(o["start"] >= "18:00" for o in planned["plans"][0]["all_options"])
 
 
-def test_a_mask_reason_must_mention_the_n95(monkeypatch):
-    trip = plan("p3", start="09:00", dur=40, kind="commute", activity="Bike commute")
-    planned = planner.plan_day(PEOPLE, [trip], BAD)
-    d = planned["plans"][0]["default"]
-    assert d["status"] == "mask"
-    good = f"Your bike commute stays at 9 AM with PM2.5 about {planner.whole(planned['plans'][0]['usual']['avg_pm2_5'])} µg/m³, so wear an N95."
-    (c,) = with_agent(monkeypatch, decision(status="mask", start=d["start"], reason=good), trip, hourly=BAD)
-    assert c["reason_source"] == "agent"
-    plain = good.replace(", so wear an N95", ", so take care")
-    (c,) = with_agent(monkeypatch, decision(status="mask", start=d["start"], reason=plain), trip, hourly=BAD)
-    assert c["reason_source"] == "rules" and "N95" in c["reason"]
+def test_a_ride_to_work_is_not_a_trip_home():
+    for activity in ("Ride from home to office", "Leave home for office", "Bike commute"):
+        planned, _ = run(plan("p3", start="09:00", dur=40, kind="commute", activity=activity, window=("08:00", "10:40")))
+        assert "08:00" in {o["start"] for o in planned["plans"][0]["all_options"]}
 
 
-def test_rules_only_plans_say_so():
-    _, (walk,) = run(plan(), hourly=BAD)
-    assert walk["reason_source"] == "rules" and walk["decision_source"] == "rules"
+def test_a_much_dirtier_pick_by_the_agent_is_replaced(monkeypatch):
+    d = {"id": "a1", "busy": [], "status": "moved", "start": "13:00", "reason": "Move Papa's walk from 7 AM to 1 PM, when PM2.5 drops from about 92 to 46."}
+    (p,) = with_agent(monkeypatch, d, plan())
+    assert p["suggested_start"] == "13:00" and p["reason_source"] == "agent"  # 3 µg/m³ apart: its choice stands
+    d = {**d, "start": "12:00", "reason": "Move Aarav's cricket from 7 AM to 12 PM, when PM2.5 drops from about 92 to 52."}
+    (p,) = with_agent(monkeypatch, d, plan("p2", dur=60, kind="sport", note="Doctor appointment at 3pm", activity="Cricket"))
+    assert p["suggested_start"] == "14:00" and p["reason_source"] == "rules"
 
 
-def test_a_commute_moves_only_for_a_real_gain():
-    # 9 AM 123ish vs 10 AM 114ish (the live 20 December case): under 25% cleaner, so keep 9 AM with an N95.
-    hourly = {**BAD, 9: 125.0, 10: 112.0}
-    _, (c,) = run(plan("p3", start="09:00", dur=40, kind="commute", activity="Bike commute"), hourly=hourly)
-    assert c["suggested_start"] == "09:00" and c["status"] == "mask"
-    # A big gain still moves it.
-    hourly = {**BAD, 9: 160.0, 10: 60.0, 11: 60.0}
-    _, (c,) = run(plan("p3", start="09:00", dur=40, kind="commute", activity="Bike commute"), hourly=hourly)
-    assert c["suggested_start"] == "10:00"
+def test_the_health_label_never_shows_in_a_reason(monkeypatch):
+    d = {"id": "a1", "busy": [], "status": "moved", "start": "15:00",
+         "reason": "Move Papa (Asthma or heart condition)'s walk from 7 AM to 3 PM, when PM2.5 drops from about 92 to 43."}
+    (p,) = with_agent(monkeypatch, d, plan())
+    assert p["reason"].startswith("Move Papa's walk from 7 AM") and p["reason_source"] == "agent"
 
 
-def test_an_indoor_card_says_the_usual_time_has_passed():
-    _, (walk,) = run(plan(), hourly=BAD, not_before=9 * 60)
-    assert walk["status"] == "indoor_swap" and walk["reason"].startswith("07:00 has already passed.")
+def test_awkward_model_wording_is_replaced(monkeypatch):
+    for reason in ("Papa's usual walk at 7 AM is not allowed, so move it to 3 PM when PM2.5 is 43.", "You, move Papa's walk to 3 PM, when PM2.5 is about 43 instead of 92."):
+        (p,) = with_agent(monkeypatch, {"id": "a1", "busy": [], "status": "moved", "start": "15:00", "reason": reason}, plan())
+        assert p["reason_source"] == "rules" and p["suggested_start"] == "15:00"
+
+
+def test_the_card_names_one_cleanest_time():
+    """Live, Delhi today: the card said 3 PM at 70, the box under it 2 PM."""
+    day = {**{h: 150.0 for h in range(24)}, 14: 71.0, 15: 70.0, 16: 69.0}
+    _, (walk,) = run(plan(), hourly=day)
+    assert walk["status"] == "indoor_swap" and walk["if_must"]["start"] == walk["suggested_start"]
+    assert walk["if_must"]["avg_pm2_5"] == walk["avg_pm2_5"]
+
+
+def test_someone_the_model_forgot_to_list_is_added():
+    people, plans, warnings = _parse("My wife is pregnant and walks at 7 am, our baby goes to the park at 5 pm", [("Me", "healthy_adult"), ("Wife", "pregnant")],
+                                     {"activity": "Walk", "usual_start": "07:00", "people": ["my wife"]}, {"activity": "Park", "usual_start": "17:00", "people": ["our baby"]})
+    assert [(p["name"], p["type"]) for p in people] == [("Wife", "pregnant"), ("Baby", "child")] and len(plans) == 2 and not warnings
+    assert len({p["id"] for p in people}) == 2 and all(set(p["people"]) <= {x["id"] for x in people} for p in plans)
+
+
+def test_everyday_questions_have_answers():
+    assert "N95 or FFP2" in ask("Which mask should I buy?", *FAMILY)
+    assert "one day" in ask("Is tomorrow better?", *FAMILY)
+    assert ask("How much cleaner is the new time?", *FAMILY).startswith("Walk: about 53% cleaner (92 to 43")
+    assert "until about 4:45 PM" in ask("until when can Papa stay out?", *FAMILY)
+    assert "rather than the AQI" in ask("whats the aqi", *FAMILY) and "about 68" in ask("What is PM2.5 at 5 pm?", *FAMILY)
+    assert "You're welcome" in ask("ok thanks") and "43 µg/m³" in ask("okay at 3?")
+    a = ask("Should Dadi come along with Papa at 3?", *FAMILY)
+    assert a.startswith("Yes.") and a.endswith("Dadi isn't in this plan, so this doesn't cover Dadi.")
+
+
+def test_random_days_never_break_the_promises():
+    """Whatever is typed: no crash, nothing unsafe outdoors, nothing during busy hours, every plan spoken."""
+    rnd = random.Random(14)
+    notes = ["", "School 8 to 2", "Office 9 to 6", "free 3 to 5 pm", "after 5pm only", "before 9 am", "only evenings", "स्कूल 8 से 2", "tuition 4-6", "no school today", "???", "8"]
+    for _ in range(3000):
+        day = {h: round(rnd.uniform(10, 320), 1) for h in range(24)}
+        plans = []
+        for i in range(rnd.randint(1, 4)):
+            a = rnd.randrange(5 * 60, 18 * 60, 30)
+            dur = rnd.choice([15, 45, 60, 90, 150])
+            z = min(a + dur + rnd.randrange(0, 600, 30), 24 * 60 - 1)
+            hhmm = lambda m: f"{m // 60:02d}:{m % 60:02d}"
+            plans.append(plan(rnd.sample(["p1", "p2", "p3"], rnd.randint(1, 2)), f"a{i}", hhmm(rnd.randrange(300, 1290, 15)), dur,
+                              rnd.choice(["exercise", "sport", "commute", "other"]), rnd.choice(notes), (hhmm(a), hhmm(z)), rnd.choice(["Walk", "Ride home", "Cricket"])))
+        planned, final = run(*plans, hourly=day, not_before=rnd.choice([0, 0, 600, 1000]))
+        for p, f in zip(planned["plans"], final):
+            if "error" in p:
+                continue
+            o = next((x for x in p["all_options"] + ([p["usual"]] if p["usual"] else []) if x["start"] == f["suggested_start"]), None)
+            assert o, (p, f)
+            if f["status"] in ("kept", "moved"):
+                assert o["verdict"] != "unsafe", (p, f)
+                spans = [(planner.to_minutes(a), planner.to_minutes(z)) for a, z in p["busy"]]
+                assert not planner.clashes(planner.to_minutes(f["suggested_start"]), p["duration_min"], spans), (p, f)
+            if f["status"] == "indoor_swap" and f["if_must"]:
+                assert f["if_must"]["avg_pm2_5"] <= 90
+            assert line_for(f, "en") and line_for(f, "hi") and f["reason"]

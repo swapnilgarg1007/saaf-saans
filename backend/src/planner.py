@@ -72,6 +72,7 @@ _PART_ONLY = re.compile(r"\bonly (?:in the |the )?(morning|afternoon|evening)s?\
 _PARTS = {"morning": (5 * 60, 12 * 60), "afternoon": (12 * 60, 17 * 60), "evening": (16 * 60, 21 * 60)}
 _SCHOOL_STARTS = re.compile(rf"\bschool (?:starts|begins|is|opens)?\s*(?:at|from)\s+{_T}(?!\s*(?:to|till|until|-))", re.I)
 _EVENT_AT = re.compile(rf"\b(?:appointment|physio|physiotherapy|tuition|class|coaching|dentist|meeting|exam|doctor)\b[^,;.\d]*?\bat\s+{_T}(?!\s*(?:to|till|until|-|–))", re.I)
+GOING_HOME = re.compile(r"(?<!from )(?<!leave )(?<!leaves )\b(?:home|ghar|wapas|return|back)\b|\bfrom (?:the |my |his |her )?(?:office|work|school|college|tuition|class)\b|घर|वापस", re.I)
 SCHOOL_ENDS = 14 * 60  # when a note only says when school starts
 
 
@@ -317,6 +318,9 @@ def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_befor
     allowed = note_window(plan.get("note"))
     if allowed:
         earliest, latest_end = max(earliest, allowed[0]), min(latest_end, allowed[1])
+    # "Ride home at 6": leaving at 5 is cleaner, but nobody can leave work early for it.
+    if plan.get("kind") in NON_SWAPPABLE_KINDS and GOING_HOME.search(f"{plan.get('activity', '')}. {plan.get('note') or ''}"):
+        earliest = max(earliest, min(usual, latest_end - duration))
     window_start = max(earliest, not_before)
     outside_note = bool(allowed) and not (allowed[0] <= usual and usual + duration <= allowed[1])
     usual_passed = usual < not_before or outside_note or clashes(usual, duration, busy)
@@ -508,11 +512,13 @@ def _template_reason(p: dict, status: str, start: str) -> str:
             f"{whole(chosen['avg_pm2_5'])} µg/m³. Do {p['activity'].lower()} indoors instead.")
 
 
-def if_must(p: dict) -> dict | None:
-    """The least bad time for a plan that should be indoors, for a family that can't skip it.
+def if_must(p: dict, start: str) -> dict | None:
+    """start: the time the card calls the cleanest.
+
+    The least bad time for a plan that should be indoors, for a family that can't skip it.
 
     None when even that time is in "Poor" air or worse: then the only advice is to stay in."""
-    best = cleanest(p["all_options"]) if p.get("all_options") else None
+    best = next((o for o in p.get("all_options", []) if o["start"] == start), None)
     if not best or best["verdict"] != "unsafe" or best["avg_pm2_5"] > IF_MUST_BELOW:
         return None
     usual = p.get("usual")
