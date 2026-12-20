@@ -106,7 +106,7 @@ When the code rejects something Nova Pro wrote, it prints one JSON line to Cloud
 
 `GET /station?lat=28.61&lon=77.21` returns `{"station": {"name", "provider", "distance_km", "pm2_5", "measured_at", "measured_local"}}` for the nearest government monitor with a PM2.5 reading from the last 3 hours (through OpenAQ), or `{"station": null}`. It needs the `OpenAQKey` deploy parameter.
 
-`GET /warm` loads the heavy libraries and returns `{"warm": true}`. An EventBridge schedule sends `{"warm": true}` to the function every 5 minutes, and the page calls `/warm` when it opens.
+`GET /warm` loads the heavy libraries and returns `{"warm": true}`, plus whether the walking map and the morning email are set up. An EventBridge schedule sends `{"warm": true}` to the function every 5 minutes, and the page calls `/warm` when it opens.
 
 Notes are read twice: the agent extracts busy times, and `planner.note_busy` reads common patterns like "school 8 to 2", "School 8 AM to 2", "7:30am-1:30", "school until 2 PM", "tuition 5 to 7 PM" or "office 9:30-6" with fixed rules. No plan starts during a busy time or less than 30 minutes after it ends, even when the agent is unavailable. Busy times also apply to the same person's other plans, and a trip home may start as soon as they end. "Free 3 to 5 pm", "after 5pm only", "before 9 am" and "only evenings" narrow the window instead.
 
@@ -120,3 +120,7 @@ python run_local.py --live --speak Papa      # saves briefing.mp3
 ## Data credit
 
 Air-quality data: Open-Meteo.com, based on the Copernicus Atmosphere Monitoring Service (CAMS) forecast. Guidance only, not medical advice.
+
+## Morning email
+
+`POST /family` with `{"request": ..., "emails": [...]}` saves the family and asks each inbox to confirm (Amazon SNS). `/family/status` says who has confirmed, `/family/send` sends today's plan now (3 a day), and `/family/stop` ends it. A second function runs at 5:30 AM in India with `{"morning": true}` and emails every family. It uses the fixed rules only. New addresses are capped at 200 a day, and SNS allows 200 filtered subscribers on a topic by default.

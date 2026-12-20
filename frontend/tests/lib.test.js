@@ -182,3 +182,14 @@ test("both languages have the same interface text", async () => {
   assert.equal(t("en").must(must), "2 PM is the least bad time: about 73 µg/m³ instead of 168 at 7 AM, still above the limit. Keep it short and wear an N95.");
   assert.match(t("hi").must({ ...must, instead_of: null }), /दोपहर 2 बजे.*N95/);
 });
+
+test("the morning email uses a real name in place of Me, and spots a bad address", async () => {
+  const { listNames, looksLikeEmail, morningRequest, planMark } = await import("../src/lib/family.js");
+  const request = { location: { name: "Delhi" }, plans: [], replay: true, people: [{ id: "p1", name: "Me", type: "healthy_adult" }, { id: "p2", name: "Papa", type: "elder" }] };
+  const sent = morningRequest(request, " Meera ");
+  assert.deepEqual(sent.people.map((p) => p.name), ["Meera", "Papa"]);
+  assert.ok(!("replay" in sent));
+  assert.notEqual(planMark(request), planMark({ ...request, people: request.people.slice(1) }));
+  assert.equal(listNames(["Papa", "Aarav", "Meera"]), "Papa, Aarav and Meera");
+  assert.deepEqual(["papa@example.com", "papa@", "a b@c.com", "x@y"].map(looksLikeEmail), [true, false, false, false]);
+});

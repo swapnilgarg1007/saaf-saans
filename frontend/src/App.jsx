@@ -164,6 +164,19 @@ export default function App() {
     requestAnimationFrame(() => document.getElementById("manual")?.scrollIntoView({ block: "start" }));
   };
 
+  /** The logo: to the opening screen from anywhere. What's been filled in stays. */
+  const goHome = () => {
+    wanted.current = null;
+    setOpening(null);
+    setSharedError("");
+    if (planned || opening) {
+      window.history.pushState(planned?.shared || opening ? null : { page: "form" }, "", addressWithPlan(null));
+      setPlanned(null);
+    }
+    const smooth = !planned && !opening && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "auto" }));
+  };
+
   const update = (patch) => {
     setForm((f) => ({ ...f, ...patch }));
     setErrors({});
@@ -215,7 +228,8 @@ export default function App() {
   };
 
   const landing = !opening && !planned;
-  const header = <Header disabled={loading} tagline={!landing} />;
+  const hasDetails = filled > 0 || form.people.some((p) => p.name.trim());
+  const header = <Header disabled={loading} tagline={!landing} home={addressWithPlan(null)} onHome={goHome} />;
 
   return (
     <>
@@ -263,8 +277,8 @@ export default function App() {
         ) : (
           <main>
             <div className="manual" id="manual">
-              <h2>Check the details</h2>
-              <p className="note">Fill these in yourself, or let the box at the top do it.</p>
+              <h2>{hasDetails ? "Check the details" : "Or fill it in yourself"}</h2>
+              <p className="note">{hasDetails ? "Fix anything that's not right, then plan your day." : "The box at the top can fill this in for you."}</p>
             </div>
             <form
               ref={formRef}

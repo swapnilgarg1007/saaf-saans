@@ -139,6 +139,9 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
       ? `${replay ? "" : "Now, "}${formatTime(toHHMM(now))}`
       : `${formatTime(toHHMM(Math.round(dayMinutes / 15) * 15 % 1440))}${nextDay ? " tomorrow" : ""}`;
 
+  // How much cleaner that hour is than right now. A percentage says more than a bare PM2.5 number.
+  const less = best ? Math.round(100 * (1 - best.pm / pmAt(hours, now))) : 0;
+
   const toggle = () => {
     setPinned(!showAhead);
     glide(showAhead ? 0 : bestAhead, showAhead ? 1200 : 2600);
@@ -186,7 +189,15 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
                 <button type="button" className="reading-best" onClick={toggle}>
                   {showAhead
                     ? replay ? "Back to 7 AM" : "Back to now"
-                    : `Cleanest ahead: ${formatTime(toHHMM(best.minutes % 1440))}${best.tomorrow ? " tomorrow" : ""}, ${Math.round(best.pm)}`}
+                    : (
+                      <>
+                        <i className={`reading-dot air-${airColor(best.pm)}`} aria-hidden="true" />
+                        <span>
+                          Cleanest at {formatTime(toHHMM(best.minutes % 1440))}
+                          {best.tomorrow ? " tomorrow" : ""}, <b>{less}% less smog</b>
+                        </span>
+                      </>
+                    )}
                 </button>
               ) : (
                 <p className="reading-none">Nothing much cleaner ahead</p>
@@ -201,20 +212,23 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
                 {label}: {shown} <small>{airCategory(shown)}</small>
               </b>
             </div>
-            <input
-              type="range"
-              min={0}
-              max={span}
-              step={15}
-              value={Math.round(at / 15) * 15}
-              onChange={(e) => {
-                setPinned(false);
-                jump(Number(e.target.value));
-              }}
-              aria-label="See the forecast later"
-              aria-valuetext={`${label}: PM2.5 ${shown}, ${airCategory(shown)}`}
-              style={{ "--track": trackColors(hours, now, span) }}
-            />
+            <div className="forecast-strip-track">
+              {best && bestAhead <= span && <i className={`strip-best air-${airColor(best.pm)}`} style={{ "--at": bestAhead / span }} aria-hidden="true" />}
+              <input
+                type="range"
+                min={0}
+                max={span}
+                step={15}
+                value={Math.round(at / 15) * 15}
+                onChange={(e) => {
+                  setPinned(false);
+                  jump(Number(e.target.value));
+                }}
+                aria-label="See the forecast later"
+                aria-valuetext={`${label}: PM2.5 ${shown}, ${airCategory(shown)}`}
+                style={{ "--track": trackColors(hours, now, span) }}
+              />
+            </div>
             <div className="forecast-strip-ticks" aria-hidden="true">
               {ticks(now, span, replay).map((t) => (
                 <span key={t.at} style={{ left: `${(t.at / span) * 100}%` }}>
