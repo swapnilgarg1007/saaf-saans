@@ -11,7 +11,7 @@ export async function searchPlaces(query, signal) {
   if (!r.ok) throw new Error("Place search isn't working right now. Pick a city instead.");
   const data = await r.json();
   const seen = new Set();
-  return (data.results || [])
+  const towns = (data.results || [])
     .filter((p) => isInIndia(p.latitude, p.longitude))
     .map((p) => {
       const parts = [p.admin2, p.admin1].filter((x) => x && x !== p.name);
@@ -29,6 +29,53 @@ export async function searchPlaces(query, signal) {
       seen.add(k);
       return true;
     });
+  // Open-Meteo knows towns and cities but not neighbourhoods like Govindpuram or Indirapuram.
+  // Only then ask OpenStreetMap, and only once typing has paused, to keep within its usage policy.
+  return towns.length || q.length < 3 ? towns : searchLocalities(q, signal);
+}
+
+const OSM = "https://nominatim.openstreetmap.org/search";
+const osmCache = new Map();
+
+/** Neighbourhoods, roads and landmarks in India from OpenStreetMap (Nominatim). */
+export async function searchLocalities(query, signal, pauseMs = 600) {
+  const q = query.trim();
+  const key = q.toLowerCase();
+  if (osmCache.has(key)) return osmCache.get(key);
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(resolve, pauseMs);
+    signal?.addEventListener("abort", () => { clearTimeout(t); reject(new DOMException("Aborted", "AbortError")); });
+  });
+  const url = `${OSM}?q=${encodeURIComponent(q)}&countrycodes=in&format=jsonv2&addressdetails=1&limit=6&accept-language=en`;
+  let r;
+  try {
+    r = await fetch(url, { signal });
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    return [];
+  }
+  if (!r.ok) return [];
+  const seen = new Set();
+  const out = (await r.json())
+    .map((p) => {
+      const a = p.address || {};
+      const area = a.suburb || a.neighbourhood || a.quarter || a.residential || a.village || a.town;
+      const town = a.city || a.town || a.county || a.state_district;
+      const name = area && area.toLowerCase().includes(key) ? area : p.name || area || town;
+      const lat = Number(Number(p.lat).toFixed(4));
+      const lon = Number(Number(p.lon).toFixed(4));
+      return { name, detail: [...new Set([town, a.state].filter((x) => x && x !== name))].join(", "), lat, lon };
+    })
+    .filter((p) => p.name && isInIndia(p.lat, p.lon))
+    .filter((p) => {
+      // Many OSM hits are the same area (a road, a bus stop, a building): keep one per area.
+      const k = `${p.name.toLowerCase()}|${p.detail}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  osmCache.set(key, out);
+  return out;
 }
 
 /** Short label for a picked place, kept under the API's 80-character limit. */

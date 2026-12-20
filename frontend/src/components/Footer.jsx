@@ -7,7 +7,7 @@ export default function Footer({ result }) {
       <p>
         Air-quality data: <a href="https://open-meteo.com/">Open-Meteo.com</a>,{" "}
         <a href="https://atmosphere.copernicus.eu/">Copernicus Atmosphere Monitoring Service (CAMS)</a>. Station readings:{" "}
-        <a href="https://openaq.org/">OpenAQ</a>, from CPCB and other government monitors.
+        <a href="https://openaq.org/">OpenAQ</a>, from CPCB and other government monitors. Place search: Open-Meteo and <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>.
       </p>
     </footer>
   );
