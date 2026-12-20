@@ -5,9 +5,9 @@ A Python 3.12 Lambda behind an API Gateway HTTP API, deployed with the SAM CLI.
 - `rules.py`: fixed CPCB PM2.5 categories and per-person limits (no AI).
 - `forecast.py`: Open-Meteo (CAMS) forecast, plus a saved real Delhi forecast for demo replay.
 - `planner.py`: scores every start time and picks up to 3 candidate times per plan.
-- `agent.py`: a Strands agent on Amazon Nova Lite (Bedrock). It chooses among the candidates and writes one-line reasons. Every choice and number it writes is checked, and the code falls back to the rules if anything is wrong.
+- `agent.py`: a Strands agent on Amazon Nova Pro (Bedrock). It chooses among the candidates and writes one-line reasons. Every choice and number it writes is checked, and the code falls back to the rules if anything is wrong.
 - `handler.py`: the Lambda routes: `POST /plan`, `POST /ask`, `POST /parse`, `POST /speak`, `POST /listen`, `POST /share`, `GET /station`, `GET /shared/{id}` and `GET /warm`.
-- `text_parser.py`: plain words to people and plans (Nova Lite), with every field checked.
+- `text_parser.py`: plain words to people and plans (Nova Pro), with every field checked.
 - `voice.py`: the Hindi or English voice briefing. Fixed templates write the script, and Amazon Polly speaks it.
 
 ## Run it on your laptop (Windows PowerShell)
@@ -41,7 +41,7 @@ python run_local.py --live --ask "Can Papa still go at 8?"   # follow-up chat
 If you get a model or region error, set the model and region your project supports:
 
 ```powershell
-$env:BEDROCK_REGION="us-east-1"; $env:MODEL_ID="amazon.nova-lite-v1:0"
+$env:BEDROCK_REGION="us-east-1"; $env:MODEL_ID="amazon.nova-pro-v1:0"
 ```
 
 ## Deploy
@@ -83,11 +83,11 @@ The response looks like this:
 }
 ```
 
-The `status` field is one of `kept`, `moved`, `indoor_swap` or `mask`. When `status` is `indoor_swap`, `if_must` is the least bad time (`{"start", "end", "avg_pm2_5", "instead_of", "usual_start"}`), or `null` when even that is above 90. `reason_source` is `agent` when Nova Lite chose the time and wrote the reason, `rules` otherwise. `mask_advised` is true whenever PM2.5 at the chosen time is above 90. `line_hi` is the plan in Hindi, from the same fixed templates as the voice.
+The `status` field is one of `kept`, `moved`, `indoor_swap` or `mask`. When `status` is `indoor_swap`, `if_must` is the least bad time (`{"start", "end", "avg_pm2_5", "instead_of", "usual_start"}`), or `null` when even that is above 90. `reason_source` is `agent` when Nova Pro chose the time and wrote the reason, `rules` otherwise. `mask_advised` is true whenever PM2.5 at the chosen time is above 90. `line_hi` is the plan in Hindi, from the same fixed templates as the voice.
 
 If the live forecast can't be fetched, `/plan` and `/ask` return HTTP 503 with `"code": "forecast_unavailable"`. The saved Delhi day is used only with `"replay": true`.
 
-When the code rejects something Nova Lite wrote, it prints one JSON line to CloudWatch, for example `{"event": "ai_rejected", "plan": "a2", "why": "number not in the forecast", "text": "..."}`. Filter the log group on `ai_rejected` to see them all.
+When the code rejects something Nova Pro wrote, it prints one JSON line to CloudWatch, for example `{"event": "ai_rejected", "plan": "a2", "why": "number not in the forecast", "text": "..."}`. Filter the log group on `ai_rejected` to see them all.
 
 `POST /ask` takes `{"request": <same body as /plan>, "plans": <plans from the /plan response>, "question": "Can Papa go at 8?"}` and returns `{"answer": "..."}`.
 

@@ -1,7 +1,7 @@
 """Plain words -> the /plan request form.
 
 "Papa walks at 7. Aarav has cricket at 6:30 till 8, school 8 to 2. I ride to office at 9."
-Nova Lite turns this into people and plans. The code then checks every field, fills safe
+Nova Pro turns this into people and plans. The code then checks every field, fills safe
 defaults and gives ids, so the planner always gets a valid request. The family reviews the
 filled form before planning, so nothing is decided from the text alone.
 """
@@ -76,7 +76,7 @@ class ParsedDay(BaseModel):
 
 def _model():
     from strands.models import BedrockModel
-    model_id = os.environ.get("MODEL_ID", "amazon.nova-lite-v1:0")
+    model_id = os.environ.get("MODEL_ID", "amazon.nova-pro-v1:0")
     region = os.environ.get("BEDROCK_REGION") or os.environ.get("AWS_REGION", "us-east-1")
     return BedrockModel(model_id=model_id, region_name=region, temperature=0.0, max_tokens=1500)
 

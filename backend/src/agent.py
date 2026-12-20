@@ -1,4 +1,4 @@
-"""The Saaf Saans agent: Strands Agents SDK + Amazon Nova Lite on Bedrock.
+"""The Saaf Saans agent: Strands Agents SDK + Amazon Nova Pro on Bedrock.
 
 The agent decides between the options the deterministic planner produced and
 explains each decision in one line. Every choice and every number it writes is
@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from planner import NEAR_TIE, avg_exposure, cleanest, if_must, mask_tail, note_window, template_reason, to_hhmm, to_minutes, trip_spans, whole
 from rules import MASK_ABOVE, NON_SWAPPABLE_KINDS, category, verdict
 
-MODEL_ID = os.environ.get("MODEL_ID", "amazon.nova-lite-v1:0")
+MODEL_ID = os.environ.get("MODEL_ID", "amazon.nova-pro-v1:0")
 REGION = os.environ.get("BEDROCK_REGION") or os.environ.get("AWS_REGION", "us-east-1")
 
 PLAN_SYSTEM_PROMPT = """You are Saaf Saans. You help Indian families plan their day around winter smog.
@@ -268,7 +268,7 @@ def _finalise(p: dict, status: str, start: str, reason: str, agent_used: bool, d
         "original_avg_pm2_5": p["usual"]["avg_pm2_5"] if p.get("usual") else None,
         "avg_pm2_5": chosen["avg_pm2_5"], "category": chosen["category"], "color": chosen["color"],
         "options": p["options"], "reason_source": "agent" if agent_used else "rules",
-        # Nova Lite's choice was accepted, even when its wording was replaced by the template.
+        # Nova Pro's choice was accepted, even when its wording was replaced by the template.
         "decision_source": "agent" if (agent_used or decided) else "rules",
         "limit": p["limits"]["limit"],
         **({"if_must": if_must(p, start)} if status == "indoor_swap" else {}),

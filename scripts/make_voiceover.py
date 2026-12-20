@@ -41,7 +41,7 @@ SCENES = {
     ],
     "3": [
         "Meera just describes her family's day, the way she'd say it.",
-        "Amazon Nova Lite on Bedrock turns it into people, health needs and plans: "
+        "Amazon Nova Pro on Bedrock turns it into people, health needs and plans: "
         "Papa's asthma, Aarav's school hours, her own commute.",
         "She can check and change anything.",
     ],
@@ -69,7 +69,7 @@ SCENES = {
         '<sub alias="A P I">API</sub> Gateway and Lambda run the backend, deployed with '
         '<sub alias="Sam">SAM</sub>.',
         'Fixed rules score every hour against India\'s <sub alias="C P C B">CPCB</sub> air quality bands.',
-        "A Strands agent on Nova Lite chooses between the safe times and explains why, "
+        "A Strands agent on Nova Pro chooses between the safe times and explains why, "
         "and code checks every time and number it writes.",
         'Polly speaks, <sub alias="Dynamo D B">DynamoDB</sub> keeps share links for seven days, '
         'and <sub alias="Event Bridge">EventBridge</sub> keeps it fast.',

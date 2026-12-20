@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Saaf Saans - plans a family's day around winter smog (Strands agent + Amazon Nova Lite on Bedrock)
+Description: Saaf Saans - plans a family's day around winter smog (Strands agent + Amazon Nova Pro on Bedrock)
 
 Parameters:
   OpenAQKey:
@@ -10,7 +10,7 @@ Parameters:
     Description: Free OpenAQ API key for nearby station readings. Leave empty to use the model forecast alone.
   ModelId:
     Type: String
-    Default: amazon.nova-lite-v1:0
+    Default: amazon.nova-pro-v1:0
     Description: Bedrock model ID. Use the in-region ID (no "us." prefix) on AWS's new project accounts.
   UseAgent:
     Type: String

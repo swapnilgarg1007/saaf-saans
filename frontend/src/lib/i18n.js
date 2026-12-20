@@ -21,9 +21,9 @@ const STRINGS = {
     indoors: "Indoors",
     until: (t) => `until ${formatTime(t)}`,
     time: formatTime,
-    chosenAgent: "Chosen by Nova Lite",
+    chosenAgent: "Chosen by Nova Pro",
     chosenRules: "Chosen by rules",
-    chosenAgentChecked: "Chosen by Nova Lite · reason from the rules",
+    chosenAgentChecked: "Chosen by Nova Pro · reason from the rules",
     hear: "Hear the plan",
     hearNote: "For family members who'd rather listen than read. Spoken by Amazon Polly.",
     playFor: (name) => `Play for ${name === "Me" ? "me" : name}`,
@@ -55,16 +55,16 @@ const STRINGS = {
     whyTitle: "Why this time?",
     whyIntro: (names, limit, agent, kept) =>
       `Fixed rules scored every start time against ${names.map((n) => (n === "Me" ? "your" : `${n}'s`)).join(" and ")} limit of ${limit} µg/m³ and offered these. ${
-        agent ? "Nova Lite picked one, and code checked every time and number in its reason against this list." : kept ? "The usual time is close enough to the cleanest, so it stays." : "The rules picked the cleanest that fits."
+        agent ? "Nova Pro picked one, and code checked every time and number in its reason against this list." : kept ? "The usual time is close enough to the cleanest, so it stays." : "The rules picked the cleanest that fits."
       }`,
     verdict: { good: "within the ideal level", ok: "within the limit", unsafe: "above the limit" },
     picked: "(picked)",
     cardsNote: (agent, demo) =>
       agent
-        ? "Fixed rules scored the air and listed the safe choices. Amazon Nova Lite on Bedrock picked from them and wrote each reason; code checked every time and number, and used the rules' wording where a reason didn't pass."
+        ? "Fixed rules scored the air and listed the safe choices. Amazon Nova Pro on Bedrock picked from them and wrote each reason; code checked every time and number, and used the rules' wording where a reason didn't pass."
         : demo
           ? "Fixed rules scored the air, chose these times and wrote the reasons."
-          : "Fixed rules scored the air, chose these times and wrote the reasons (Amazon Nova Lite wasn't reached this time).",
+          : "Fixed rules scored the air, chose these times and wrote the reasons (Amazon Nova Pro wasn't reached this time).",
     avoidedHead: (pct) => `${pct}% less PM2.5 breathed outdoors`,
     avoidedLine: smogAvoidedLine,
     avoidedHow: "Exposure is the PM2.5 level times the hours spent outside, before and after the moves.",
@@ -86,9 +86,9 @@ const STRINGS = {
     indoors: "घर के अंदर",
     until: (t) => `${timeHi(t)} तक`,
     time: timeHi,
-    chosenAgent: "Nova Lite ने चुना",
+    chosenAgent: "Nova Pro ने चुना",
     chosenRules: "नियमों ने चुना",
-    chosenAgentChecked: "Nova Lite ने चुना · कारण नियमों से",
+    chosenAgentChecked: "Nova Pro ने चुना · कारण नियमों से",
     hear: "योजना सुनिए",
     hearNote: "पढ़ने की जगह सुनना हो तो। आवाज़ Amazon Polly की है।",
     playFor: (name) => (name === "Me" ? "मेरे लिए सुनिए" : `${name} के लिए सुनिए`),
@@ -120,13 +120,13 @@ const STRINGS = {
     whyTitle: "यही समय क्यों?",
     whyIntro: (names, limit, agent, kept) =>
       `तय नियमों ने हर समय को ${names.map((n) => (n === "Me" ? "आप" : n)).join(" और ")} की सीमा ${limit} µg/m³ से जाँचा और ये समय दिए। ${
-        agent ? "Nova Lite ने इनमें से एक चुना, और कोड ने उसका हर समय और अंक इस सूची से मिलाया।" : kept ? "रोज़ का समय सबसे साफ़ समय के क़रीब है, इसलिए वही रहा।" : "नियमों ने सबसे साफ़ समय चुना।"
+        agent ? "Nova Pro ने इनमें से एक चुना, और कोड ने उसका हर समय और अंक इस सूची से मिलाया।" : kept ? "रोज़ का समय सबसे साफ़ समय के क़रीब है, इसलिए वही रहा।" : "नियमों ने सबसे साफ़ समय चुना।"
       }`,
     verdict: { good: "बहुत अच्छा", ok: "सीमा के अंदर", unsafe: "सीमा से ज़्यादा" },
     picked: "(चुना गया)",
     cardsNote: (agent) =>
       agent
-        ? "हवा की जाँच तय नियमों ने की और सुरक्षित विकल्प दिए। Amazon Nova Lite ने उनमें से चुना और कारण लिखा; हर समय और आँकड़े की जाँच कोड ने की।"
+        ? "हवा की जाँच तय नियमों ने की और सुरक्षित विकल्प दिए। Amazon Nova Pro ने उनमें से चुना और कारण लिखा; हर समय और आँकड़े की जाँच कोड ने की।"
         : "हवा की जाँच और समय का चुनाव, दोनों तय नियमों ने किए।",
     avoidedHead: (pct) => `बाहर साँस में ${pct}% कम PM2.5`,
     avoidedLine: (s) => `${s.people.map((x) => `${x.name.toLowerCase() === "me" ? "आप" : x.name}: ${x.pct}% कम`).join(", ")}।`,

@@ -9,8 +9,8 @@ const STEPS = [
     text: "India's CPCB air-quality bands, with stricter limits for children, elders and anyone with asthma or a heart condition. Busy times in your notes, like school hours, are kept free.",
   },
   {
-    title: "Choose and explain with Amazon Nova Lite",
-    text: "An agent built with Strands Agents runs Nova Lite on Amazon Bedrock. It picks among the safe times and writes each reason. The code checks every time and number it writes, and the plan still works on rules alone if the model is busy.",
+    title: "Choose and explain with Amazon Nova Pro",
+    text: "An agent built with Strands Agents runs Nova Pro on Amazon Bedrock. It picks among the safe times and writes each reason. The code checks every time and number it writes, and the plan still works on rules alone if the model is busy.",
   },
   {
     title: "Say it out loud and share it",

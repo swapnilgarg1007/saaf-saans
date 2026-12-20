@@ -55,7 +55,7 @@ flowchart LR
   L -->|"hourly PM2.5"| O[("Open-Meteo<br/>CAMS forecast")]
   L -->|"latest station reading"| Q[("OpenAQ<br/>CPCB monitors")]
   L --> R["Fixed rules<br/>CPCB bands, busy times"]
-  R -->|"up to 3 safe times per plan"| A["Strands agent<br/>Amazon Nova Lite on Bedrock"]
+  R -->|"up to 3 safe times per plan"| A["Strands agent<br/>Amazon Nova Pro on Bedrock"]
   A -->|"choice and reason"| C{"Code checks every<br/>time and number"}
   L -->|"Hindi or English speech"| P["Amazon Polly"]
   L <-->|"share links, 7-day expiry"| D[("Amazon DynamoDB")]
@@ -64,7 +64,7 @@ flowchart LR
 
 1. **Read the forecast.** Hourly PM2.5 for the city from the Copernicus (CAMS) model, through Open-Meteo. If a station within 25 km has a reading from the last 3 hours that is higher than the model, the forecast is raised, by at most 1.8 times. The correction fades over about 6 hours, because this morning's reading says little about tomorrow afternoon.
 2. **Score every start time with fixed rules.** Each time gets its CPCB air-quality band, and a verdict of good, ok or unsafe using the limit of the most sensitive person going: 30 / 60 µg/m³ for children, elders, pregnancy and asthma or heart conditions, and 60 / 120 for healthy adults. **The bands are CPCB's; the personal limits are our own choice.** We set children and elders to 60 because CPCB's [AQI table](https://ies.gov.in/arthapedia/concept/national-air-quality-index) says the "Moderately Polluted" band (61–90) can cause breathing discomfort for children and older adults, as well as people with lung or heart disease. PM2.5 between two hourly values is blended, so a start at 4:30 PM counts the smog already rising. Busy times written in a note are kept free.
-3. **Choose and explain.** A [Strands Agents](https://strandsagents.com) agent running Amazon Nova Lite picks one of the safe times for each plan, respects notes, and writes the reason.
+3. **Choose and explain.** A [Strands Agents](https://strandsagents.com) agent running Amazon Nova Pro picks one of the safe times for each plan, respects notes, and writes the reason.
 4. **Check.** Code verifies the agent's output before anyone sees it (see below).
 5. **Speak and share.** Polly turns a fixed-template script into speech. When the person taps Share, `/share` checks a signature made by `/plan` (so only real plans are saved) and DynamoDB keeps it for 7 days.
 
@@ -72,7 +72,7 @@ flowchart LR
 
 | Service | What it does in Saaf Saans |
 |---|---|
-| **Amazon Bedrock** (Amazon Nova Lite) | Chooses between the safe times, reads notes like school hours, writes the reasons, turns plain words into plans, answers follow-up questions |
+| **Amazon Bedrock** (Amazon Nova Pro) | Chooses between the safe times, reads notes like school hours, writes the reasons, turns plain words into plans, answers follow-up questions |
 | **Strands Agents** (AWS open source) | The agent framework: structured output for plans and a `check_time` tool for follow-up questions |
 | **Amazon Polly** | Hindi and English voice briefings (Kajal neural voice, Aditi as fallback) |
 | **Amazon Transcribe** (streaming) | Voice input in Indian English or Hindi: the browser streams the microphone over a short-lived WebSocket URL signed by the Lambda, and words appear as you speak |
@@ -90,7 +90,7 @@ Air quality is health information, so the AI never makes up a number or a time:
 
 - **Fixed rules first.** Every candidate time is scored by plain Python (`backend/src/rules.py`, `planner.py`) before the model sees it.
 - **The model only chooses.** It can pick the usual time or one of up to three scored times. Anything else is rejected.
-- **Every card says who chose.** Each plan is tagged "Chosen by Nova Lite" or "Chosen by rules". When the code rejects something the model wrote, it logs why (for example "says cleaner, but the new time isn't") as one JSON line in CloudWatch.
+- **Every card says who chose.** Each plan is tagged "Chosen by Nova Pro" or "Chosen by rules". When the code rejects something the model wrote, it logs why (for example "says cleaner, but the new time isn't") as one JSON line in CloudWatch.
 - **Every number is checked.** Each PM2.5 value, percentage and clock time in a reason must come from the data, and a reason can't call a time cleaner unless its number is lower, and a reason that names times must name the one on the card. Otherwise a rule-written reason replaces it.
 - **No unsafe advice.** The agent can't send anyone out at a time the rules call unsafe for the most sensitive person.
 - **Busy times are enforced twice.** Both the agent and the fixed rules read notes like "school 8 to 2". The code makes sure no activity starts during school or within 30 minutes of it ending.
