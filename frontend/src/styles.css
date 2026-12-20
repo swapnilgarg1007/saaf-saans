@@ -707,3 +707,5 @@ a.button-main:hover { background: var(--ink); }
   .route-moving .route-stats { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; }
   .route-moving .route-stats dd { font-size: 1.6rem; }
 }
+.ticks span { white-space: nowrap; }
+.notice a { font-weight: 600; text-underline-offset: 3px; }

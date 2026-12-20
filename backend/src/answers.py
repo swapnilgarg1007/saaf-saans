@@ -354,6 +354,26 @@ _UNTIL_WHEN = re.compile(r"\b(?:until|till) when\b|\bhow (?:long|late)\b|कब 
 
 
 _SUMMARY = re.compile(r"\b(?:summar\w+|overview|whole plan|full plan|what(?:'s|’s| is) the plan)\b", re.I)
+_SHORT_PLAN = re.compile(r"\b(?:(?:give|tell|show|read|repeat)(?: \w+){0,2} (?:the |our |today's )?(?:whole |full )?(?:plan|schedule)|(?:plan|it) in short|short version|recap)\b", re.I)
+_WHO_MADE = re.compile(r"\bwho (?:made|built|created|are) (?:you|this|saaf saans)\b|\bare you (?:an? )?(?:ai|bot|robot|human|real)\b|\bwhat are you\b|\bwhich (?:ai|model)\b|तुम कौन हो|आप कौन हैं|किसने बनाया", re.I)
+_HOW_BAD = re.compile(r"\b(?:how (?:bad|good|safe|high) is|is|what does|what is)\s+(?:a |an |smog |level |of |at )*(\d{2,3})(?!\s*(?:[ap]\.?\s?m|baje|o'?clock|min|hour|h\b|:|%))\b(?:\s*(?:µg/m³|ug))?(?:\s*(?:bad|good|safe|high|ok|okay|mean|poor))?\s*\??\s*$", re.I)
+
+
+def _and(names: list[str]) -> str:
+    """"Aarav, Papa and Meera"."""
+    names = list(dict.fromkeys(names))
+    return "".join(names) if len(names) < 2 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _level(n: int) -> str:
+    """What a PM2.5 number means, for "How bad is 91?"."""
+    name = category(n)["category"]
+    who = ("within the limit for everyone" if n <= 60 else "above our limit of 60 for children, elders and anyone with asthma or a heart condition, or who is pregnant"
+           if n <= 120 else "above the limit for everyone")
+    mask = " Anyone going out should wear an N95." if n > 90 else ""
+    return f"PM2.5 of {n} is {name} on India's CPCB scale, and {who}.{mask}"
+
+
 _TOGETHER = re.compile(r"\btogether\b|\bsaath\b|एक साथ|साथ में", re.I)
 
 
@@ -386,7 +406,13 @@ def _common_question(question: str, planned: dict, plans: list[dict], final: dic
         return ("हल्का योग, स्ट्रेचिंग या घर में ही टहलना। खिड़कियाँ बंद रखिए।" if hi else
                 "Walking laps at home, gentle yoga or stretching all work, or catching practice for a child. "
                 "Keep the windows shut while the smog is high.")
-    if _SUMMARY.search(question):
+    if _WHO_MADE.search(question):
+        return ("मैं साफ़ साँस हूँ। मुझे Winter Hacks 2026 के लिए टीम Frostbyte ने बनाया है। नियम और पूर्वानुमान जवाब तय करते हैं, और बाक़ी सवालों में Amazon Nova Pro मदद करता है।" if hi else
+                "I'm Saaf Saans, built by team Frostbyte for Winter Hacks 2026. Fixed rules and the forecast answer questions about times, and Amazon Nova Pro on Bedrock helps with the rest.")
+    level = _HOW_BAD.search(question)
+    if level and int(level.group(1)) >= 25 and not hi:
+        return _level(int(level.group(1)))
+    if _SUMMARY.search(question) or _SHORT_PLAN.search(question):
         parts = []
         for p in plans:
             f = final.get(p["id"], {})
@@ -496,10 +522,10 @@ def _rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[
     common = _common_question(question, planned, plans, final, hourly, hi)
     if common:
         return common
-    stranger = _not_in_plan(question, plans)
+    stranger = _not_in_plan(question, plans) if plans else None
     if stranger:
         names = " और ".join(dict.fromkeys(m["name"] for p in plans for m in p["people"])) if hi else \
-            " and ".join(dict.fromkeys("you" if m["name"].lower() == "me" else m["name"] for p in plans for m in p["people"]))
+            _and(["you" if m["name"].lower() == "me" else m["name"] for p in plans for m in p["people"]])
         if hi:
             return f"{stranger} इस योजना में नहीं हैं। यह योजना इनके लिए है: {names}। \"योजना बदलिए\" से उन्हें जोड़िए, क्योंकि हर किसी की सीमा अलग होती है।"
         return f"{stranger} isn't in this plan, which covers {names}. Add them with Edit plans first, because each person's limit is different."

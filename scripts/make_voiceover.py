@@ -31,7 +31,7 @@ SCENES = {
     "1": [
         "It's 6:30 on a December morning in Delhi.",
         "Aarav is heading to cricket practice, and Papa, who has asthma, is starting his walk.",
-        "This is the smoggiest hour of the day, and nobody has told them.",
+        "This is one of the smoggiest times of the day, and nobody has told them.",
     ],
     "2": [
         "In winter, cold still air traps smog near the ground in the morning.",
@@ -49,7 +49,7 @@ SCENES = {
         "One tap.",
         f"Papa's walk moves from 7 AM to 3 PM, when {PM25} falls from 92 to 43. Less than half.",
         "Aarav's cricket moves to after school, because the plan works around his school hours.",
-        "Meera's commute can't really move, so it stays in her window.",
+        "Meera's office starts when it starts, so her commute stays at 9, with a mask.",
         "Every change comes with one line a parent understands.",
     ],
     "5": [
@@ -62,6 +62,9 @@ SCENES = {
     ],
     "7": [
         "And if plans change, just ask.",
+    ],
+    "7b": [
+        "And before Papa heads out, Amazon Location Service finds him a loop nearby.",
     ],
     "8a": [
         f"It all runs on {AWS}.",

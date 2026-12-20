@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { IS_MOCK } from "../api.js";
+import { IS_MOCK, mapReady } from "../api.js";
 import { smogAvoided, summarise } from "../lib/summary.js";
 import { summaryHi, t } from "../lib/i18n.js";
 import { walkFor } from "../lib/walks.js";
@@ -43,6 +43,14 @@ export default function Results({ request, result, onEdit, onShared, shared = fa
   const byAgent = Boolean(result.agent_used) || result.plans.some((p) => p.reason_source === "agent" || p.decision_source === "agent");
   const avoided = smogAvoided(result.plans);
   const walk = shared ? null : walkFor(request, result);
+  const [hasMap, setHasMap] = useState(false);
+  useEffect(() => {
+    let here = true;
+    if (!shared) mapReady().then((ok) => here && setHasMap(ok));
+    return () => (here = false);
+  }, [shared]);
+  // Some winter days no hour is clean enough, and nothing can move. Show what the app does on a better day.
+  const stuck = !shared && !offline && !IS_MOCK && !request.replay && scored.length > 0 && scored.every((p) => p.status === "indoor_swap" || p.status === "mask");
 
   const cards = (
     <section aria-label="Your plans" className="plans-section">
@@ -86,6 +94,11 @@ export default function Results({ request, result, onEdit, onShared, shared = fa
           {notice}
         </p>
       )}
+      {stuck && (
+        <p className="notice">
+          The smog is too thick all day for any plan to move outdoors. <a href="?demo">See a day when plans could move</a>.
+        </p>
+      )}
       <Timeline timeline={result.timeline} plans={result.plans} request={request} ui={ui} />
       <div className={`glance ${shared ? "is-shared" : ""}`}>
         {avoided && (
@@ -120,7 +133,7 @@ export default function Results({ request, result, onEdit, onShared, shared = fa
         )}
         {!shared && (result.share_token || result.share_id) && <ShareBar request={request} result={result} onShared={onShared} />}
       </div>
-      {walk && <RouteFinder walk={walk} place={result.location} />}
+      {walk && (hasMap || walk.indoors) && <RouteFinder walk={walk} place={result.location} />}
       <div className="results-body">
         {cards}
         <AskChat request={request} plans={result.plans} ui={ui} />

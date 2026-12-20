@@ -52,9 +52,17 @@ async function get(path) {
 }
 
 /** Load the libraries on the server while the family fills in the form, so planning is quick. */
+let warm = null;
 export function warmUp() {
-  if (IS_MOCK) return;
-  fetch(`${API_URL}/warm`, { mode: "no-cors" }).catch(() => {});
+  if (IS_MOCK) return Promise.resolve({ map: true });
+  warm = fetch(`${API_URL}/warm`).then((r) => r.json()).catch(() => null);
+  return warm;
+}
+
+/** True when the server has a walking map to show. Without one the app leaves the map out instead of showing an error. */
+export async function mapReady() {
+  const got = (await (warm || warmUp())) || (await warmUp());
+  return Boolean(got?.map);
 }
 
 /** The nearest government monitor's latest PM2.5 ({ name, provider, distance_km, pm2_5, measured_local }), or null. */

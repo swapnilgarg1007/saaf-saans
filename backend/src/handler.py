@@ -292,7 +292,13 @@ def handle_warm() -> dict:
         boto3.client("bedrock-runtime", region_name=os.environ.get("BEDROCK_REGION") or os.environ.get("AWS_REGION"))
     except Exception as e:
         print(f"warm: {e}")
-    return _response(200, {"warm": True})
+    try:  # the app shows the walking map only when its key is there
+        import routes
+        has_map = bool(routes.map_style())
+    except Exception as e:
+        print(f"map key: {type(e).__name__}")
+        has_map = False
+    return _response(200, {"warm": True, "map": has_map})
 
 
 def handle_plan(req: dict) -> dict:

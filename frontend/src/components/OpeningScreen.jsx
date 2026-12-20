@@ -145,7 +145,7 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
   };
 
   return (
-    <div className="opening-screen">
+    <section className="opening-screen" aria-label="The air now, and your day">
       <SmogScene city={location.name} minutes={dayMinutes} pm={pm ?? 60} />
       <div className="opening-inner">
         {header}
@@ -185,7 +185,7 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
                     : `Cleanest hour ahead: ${formatTime(toHHMM(best.minutes % 1440))}${best.tomorrow ? " tomorrow" : ""}, ${Math.round(best.pm)}`}
                 </button>
               ) : (
-                <p className="reading-none">No cleaner hour in the next day</p>
+                <p className="reading-none">This is about as clean as the next day gets</p>
               ))}
           </section>
         </div>
@@ -228,6 +228,6 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
           {replay && "Saved Delhi forecast for 19 December."}
         </p>
       </div>
-    </div>
+    </section>
   );
 }

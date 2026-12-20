@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cleanestStretch, smoothPath } from "../lib/dayCurve.js";
 import { strictestLimit } from "../lib/limits.js";
 import { t } from "../lib/i18n.js";
@@ -9,7 +9,11 @@ const DAY = 1440;
 const TICKS = [0, 3, 6, 9, 12, 15, 18, 21];
 const pct = (minutes) => `${(minutes / DAY) * 100}%`;
 
-function Lane({ plan, tx }) {
+/** About how wide a label is, in px. Hindi vowel signs sit on the letter before them, so they don't count. */
+const textWidth = (text) => text.replace(/\p{M}/gu, "").length * 8.6;
+
+/** `track` is how wide the 24 hours are on this screen, in px. */
+function Lane({ plan, tx, track }) {
   const start = toMinutes(plan.suggested_start);
   const length = toMinutes(plan.suggested_end) - start;
   const original = plan.original_start ? toMinutes(plan.original_start) : null;
@@ -18,19 +22,29 @@ function Lane({ plan, tx }) {
   const later = original < start;
   const from = later ? original + length : start + length;
   const to = later ? start : original;
-  const now = indoors
+  const long = indoors
     ? tx.laneIndoors
     : plan.status === "kept" ? tx.laneKept(plan.suggested_start) : plan.status === "mask" ? tx.laneMask(plan.suggested_start) : tx.time(plan.suggested_start);
+  const px = (minutes) => (minutes / DAY) * track;
+  const old = original === null ? "" : tx.time(plan.original_start);
+  const fitsRight = (minutes, text) => px(minutes + length) + 10 + textWidth(text) <= track + 10;
+  const fitsLeft = (minutes, text) => px(minutes) - 10 >= textWidth(text);
+  // On a narrow phone "1:30 PM, with an N95" can be too long for either side of a midday trip.
+  const now = plan.status === "mask" && !fitsRight(start, long) && !fitsLeft(start, long) ? `${tx.time(plan.suggested_start)}, N95` : long;
   // Time labels sit on the outer side of each end, so the arrow between them stays clear.
-  // "9 AM, with an N95" needs more room than "9 AM".
-  const room = moved ? 240 : 540;
-  const side = (minutes, outerRight) => (outerRight && minutes + length <= DAY - room ? "right" : outerRight ? "left" : minutes > 230 ? "left" : "none");
-  const oldSide = original === null ? "none" : side(original, !later);
-  const newSide = moved ? side(start, later) : side(start, true);
+  const side = (minutes, outerRight, text) => (outerRight && fitsRight(minutes, text) ? "right" : fitsLeft(minutes, text) ? "left" : outerRight ? "right" : "none");
+  const newSide = moved ? side(start, later, now) : side(start, true, now);
+  // An evening plan may have no room on its right. Then the old time goes beside the new one, on the left.
+  const inwards = original !== null && (indoors ? !fitsRight(original, now) : moved && !later && !fitsRight(original, old));
+  const both = inwards && fitsLeft(indoors ? original : start, `${old} ${now}`);
+  const spot = (minutes, where, text) => (where === "left" ? [px(minutes) - 10 - textWidth(text), px(minutes) - 10] : [px(minutes + length) + 10, px(minutes + length) + 10 + textWidth(text)]);
+  const collide = ([a, b], [c, d]) => a < d && c < b;
+  // When the old time would land on the new one or its slot, it's left out: the card below has it too.
+  const oldWants = original === null || inwards ? "none" : side(original, !later, old);
+  const oldSpot = moved && oldWants !== "none" ? spot(original, oldWants, old) : null;
+  const oldSide = oldSpot && (collide(oldSpot, spot(start, newSide, now)) || collide(oldSpot, [px(start) - 4, px(start + length) + 4])) ? "none" : oldWants;
   // Too close to midnight for a label outside: it goes inside, and the arrow stops short of it.
-  const crowded = moved && (later ? newSide : oldSide) === "left";
-  // An evening plan has no room on its right for "Indoors instead", so both go on its left.
-  const inwards = indoors && original !== null && original + length > DAY - room;
+  const crowded = moved && later && newSide === "left";
   const tag = (minutes, where) => (where === "left" ? { right: `calc(${pct(DAY - minutes)} + 10px)` } : { left: `calc(${pct(minutes + length)} + 10px)` });
 
   return (
@@ -46,17 +60,17 @@ function Lane({ plan, tx }) {
         {(moved || indoors) && original !== null && (
           <>
             <span className="ghost" style={{ left: pct(original), width: pct(length) }} />
-            {!inwards && (indoors || oldSide !== "none") && (
+            {!inwards && (indoors ? fitsLeft(original, old) : oldSide !== "none") && (
               <s className="lane-time" style={tag(original, indoors ? "left" : oldSide)}>
                 {tx.time(plan.original_start)}
               </s>
             )}
           </>
         )}
-        {moved && to - from >= 60 && <span className={`arrow ${later ? "" : "arrow-back"}`} style={{ left: pct(from), width: `calc(${pct(to - from)} - ${crowded ? 68 : 0}px)` }} />}
+        {moved && to - from >= 60 && <span className={`arrow ${later ? "" : "arrow-back"}`} style={{ left: pct(from), width: `calc(${pct(to - from)} - ${crowded ? Math.round(textWidth(now)) + 14 : 0}px)` }} />}
         {indoors ? (
           <b className="lane-time" style={original === null ? { left: 0 } : tag(original, inwards ? "left" : "right")}>
-            {inwards && <><s>{tx.time(plan.original_start)}</s> </>}
+            {both && <><s>{old}</s> </>}
             {now}
           </b>
         ) : (
@@ -66,6 +80,7 @@ function Lane({ plan, tx }) {
               style={{ left: pct(start), width: pct(length), "--from": pct(moved ? original : start) }}
             />
             <b className={`lane-time ${moved ? "lane-time-new" : ""}`} style={tag(start, newSide === "none" ? "right" : newSide)}>
+              {both && <><s>{old}</s> </>}
               {now}
             </b>
           </>
@@ -79,6 +94,15 @@ function Lane({ plan, tx }) {
 export default function Timeline({ timeline, plans, request, ui = "en" }) {
   const tx = t(ui);
   const [hover, setHover] = useState(null); // index of the block under the pointer
+  const day = useRef(null);
+  const [track, setTrack] = useState(340);
+  useEffect(() => {
+    const measure = () => day.current && setTrack(day.current.clientWidth);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(day.current);
+    return () => watch.disconnect();
+  }, []);
   const strict = strictestLimit(request, plans);
   const top = Math.max(60, (strict?.limit || 0) * 1.08, ...timeline.map((b) => b.pm2_5));
   const y = (pm) => 100 - (pm / top) * 100;
@@ -123,7 +147,7 @@ export default function Timeline({ timeline, plans, request, ui = "en" }) {
         </div>
 
         <div className="clock-row">
-          <div className="smog" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setHover(null)}>
+          <div className="smog" ref={day} onPointerMove={point} onPointerDown={point} onPointerLeave={() => setHover(null)}>
             <svg viewBox={`0 0 ${DAY} 100`} preserveAspectRatio="none" aria-hidden="true">
               <defs>
                 <linearGradient id="smog-air" gradientUnits="userSpaceOnUse" x1={x0} x2={x1} y1="0" y2="0">
@@ -192,7 +216,7 @@ export default function Timeline({ timeline, plans, request, ui = "en" }) {
           {plans
             .filter((p) => !p.error)
             .map((p) => (
-              <Lane key={p.id} plan={p} tx={tx} />
+              <Lane key={p.id} plan={p} tx={tx} track={track} />
             ))}
         </ul>
       </div>

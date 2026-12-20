@@ -19,7 +19,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt pytest
 
-python -m pytest -q tests            # 302 offline tests
+python -m pytest -q tests            # 309 offline tests
 python run_local.py --no-agent       # rules only, saved forecast: no AWS or internet needed
 python run_local.py --live --no-agent
 ```

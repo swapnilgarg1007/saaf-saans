@@ -14,7 +14,7 @@ const STEPS = [
   },
   {
     title: "Say it out loud and share it",
-    text: "Amazon Polly reads the plan in Hindi or English. A share link, kept for 7 days in Amazon DynamoDB, sends it to the family on WhatsApp.",
+    text: "Amazon Polly reads the plan in Hindi or English. A share link, kept for 7 days in Amazon DynamoDB, sends it to the family on WhatsApp. For a walk or a jog, Amazon Location Service suggests a loop near you.",
   },
 ];
 

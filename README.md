@@ -43,6 +43,7 @@ The air changes a lot within one day. In the forecast issued on 18 December 2026
 1. Open the [live app with the saved demo day](https://main.d2lukrq7qaq2tq.amplifyapp.com/?demo): one real Delhi forecast saved on 18 December 2026, with the same numbers as the video.
 2. Click **Try Meera's day**, then **Fill in the form**, then **Plan my day**.
 3. Press **Play for Papa** to hear it in Hindi. Then type a name, tap **Make a share link** and **Send on WhatsApp**.
+4. Tap **Find a route** in the **Walking map** box to get a loop for Papa's walk.
 
 For today's air, open the [live app](https://main.d2lukrq7qaq2tq.amplifyapp.com) without `?demo`. On the worst days in Delhi no hour is clean enough for children, elders or anyone with asthma, so the plan says to stay indoors.
 
@@ -104,7 +105,7 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **No medical advice.** Questions about medicines, inhalers or symptoms ("Papa is coughing, can he walk at 3?"), in English or Hindi, get "ask a doctor" instead of an answer.
 - **The API refuses bad requests,** such as a time window that ends before it starts, a plan with nobody going, an impossible location, or fields of the wrong type. Malformed requests get a 400, never a crash, and voice text has the same length limits as the form.
 
-Each of these has a test. There are 302 backend tests in `backend/tests` and 36 frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 309 backend tests in `backend/tests` and 36 frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 

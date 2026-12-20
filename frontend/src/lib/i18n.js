@@ -157,7 +157,7 @@ export function summaryHi(plans, date) {
   const ok = plans.filter((p) => !p.error);
   const n = (s) => ok.filter((p) => p.status === s).length;
   const parts = [];
-  if (n("moved")) parts.push(`${n("moved")} योजना का समय बदला`);
+  if (n("moved")) parts.push(`${n("moved")} ${n("moved") === 1 ? "योजना" : "योजनाओं"} का समय बदला`);
   if (n("indoor_swap")) parts.push(`${n("indoor_swap")} घर के अंदर`);
   if (n("mask")) parts.push(`${n("mask")} में N95 पहनें`);
   const masked = ok.filter((p) => p.mask_advised && p.status !== "mask").length;

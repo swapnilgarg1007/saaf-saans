@@ -126,7 +126,7 @@ export default function RouteFinder({ walk, place }) {
             {state.busy || (found ? "Find again" : "Find a route")}
           </button>
         </div>
-        <p className="note">{IS_MOCK ? "This preview draws a made-up neighbourhood, and the dot moves faster than you would. The real one starts where you are, on Amazon's map." : "Uses your location once to find the route. We don't store it."}</p>
+        <p className="note">{IS_MOCK ? "This preview draws a made-up neighbourhood, and the dot moves faster than you would. The real one starts where you are, on Amazon's map." : "Uses your location to draw the route and the blue dot. We don't store it."}</p>
         {me?.instead && <p className="note" role="status">{me.instead}</p>}
         {state.error && <p className="error" role="alert">{state.error}</p>}
       </div>

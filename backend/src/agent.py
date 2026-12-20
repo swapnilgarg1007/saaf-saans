@@ -571,8 +571,9 @@ def answer_question(question: str, planned: dict, hourly: dict[int, float], fina
         return {"plan": p["activity"], "start": to_hhmm(start_min), "avg_pm2_5": pm,
                 **category(pm), "verdict_for_most_sensitive_person": verdict(pm, p["limits"])}
 
-    summary = [{"id": p["id"], "activity": p["activity"], "people": p["people"],
-                "suggested_start": p.get("suggested_start"), "status": p.get("status")} for p in final_plans]
+    # A plan whose time has passed comes back with only an id and an error: leave it out, and answer about the rest.
+    summary = [{"id": p["id"], "activity": plans_by_id[p["id"]]["activity"], "people": [m["name"] for m in plans_by_id[p["id"]]["people"]],
+                "suggested_start": p.get("suggested_start"), "status": p.get("status")} for p in final_plans if p["id"] in plans_by_id]
     agent = Agent(model=bedrock.model(0.2), system_prompt=ASK_SYSTEM_PROMPT, tools=[check_time], callback_handler=None, retry_strategy=bedrock.retries())
     result = bedrock.within_deadline(lambda: agent(f"Today's plan: {json.dumps(summary, ensure_ascii=False)}\n"
                    f"Timeline: {json.dumps(planned['timeline'])}\nQuestion: {question}"))

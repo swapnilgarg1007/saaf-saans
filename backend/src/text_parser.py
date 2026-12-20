@@ -103,9 +103,10 @@ def _title(activity: str) -> str:
     return (text[:1].upper() + text[1:]) if text else "Activity"
 
 
-_NOUNS = [(r"^(?:ride|rides|riding) (?:my |his |her |the )?(scooter|bike|cycle|bicycle)\b", r"\1 ride"), (r"^walk(?:s|ing)? (?:the |my )?dog$", "dog walk"),
+_NOUNS = [(r"^(bike|scooter|scooty|cycle|bicycle|motorbike) (to|home|back|from)\b", r"\1 ride \2"), (r"^(?:ride|rides|riding) (?:my |his |her |the )?(scooter|bike|cycle|bicycle)\b", r"\1 ride"), (r"^walk(?:s|ing)? (?:the |my )?dog$", "dog walk"),
           (r"^walks\b", "walk"), (r"^cycles\b", "cycling"), (r"^rides\b", "ride"), (r"^runs\b", "run"), (r"^(?:plays?|playing) (?=\w)", ""),
-          (r"^go(?:es|ing)? to (?:the )?", "trip to "), (r"^visit to (?:the )?(\w+)$", r"\1 visit"), (r"^does ", ""), (r"^drives\b", "drive"), (r"^sits\b", "sitting"), (r"^jogs\b", "jog"), (r"^pick(?:s|ing)? up (?:the |my )?(?:kids?|children|son|daughter)\b.*school.*$", "school pick-up")]
+          (r"^go(?:es|ing)? to (?:the )?", "trip to "), (r"^visit to (?:the )?(\w+)$", r"\1 visit"), (r"^does ", ""), (r"^drives\b", "drive"), (r"^sits\b", "sitting"), (r"^jogs\b", "jog"), (r"^pick(?:s|ing)? up (?:the |my )?(?:kids?|children|son|daughter)\b.*school.*$", "school pick-up"),
+          (r"^drop(?:s|ping)?(?: off)? (?:the |my )?(?:kids?|children|son|daughter)\b.*school.*$", "school drop-off")]
 
 _MORNING = re.compile(r"\b(morning|subah|savere|early|dawn)\b|सुबह|सवेरे", re.I)
 _NIGHT = re.compile(r"\b(midnight|night|raat)\b|\b12\s*a\.?m|रात", re.I)
@@ -264,7 +265,18 @@ def _own_words(activity: str, text: str) -> str:
         place = re.search(r"\bto (?:the )?(office|work|school|college)\b", trip, re.I) or re.search(r"\b(office|work|school|college)\b", trip, re.I)
         if place:
             activity = re.sub(r"\b(?:back )?home\b", f"to {place.group(1).lower()}", activity, flags=re.I)
+    to = re.search(r"\bto (?:the )?(office|work|school|college)\b", activity, re.I)
+    if to and _comes_back(to.group(1), text):
+        activity = activity[:to.start()] + "home" + activity[to.end():]
     return activity
+
+
+def _comes_back(place: str, text: str) -> bool:
+    """"I ride my scooter back from office" came back as "Scooter to office". False when the family also goes there."""
+    p = rf"(?:the |my )?{place}\b"
+    there = re.search(rf"\b(?:to|for) {p}|\b{place} (?:jaa?\w*|ke liye)\b", text, re.I)
+    back = re.search(rf"\b(?:from|leav\w*) {p}|\b{place} se\b", text, re.I)
+    return bool(back) and not there
 
 
 def to_request(day: ParsedDay, text: str = "") -> tuple[list[dict], list[dict], list[str]]:
