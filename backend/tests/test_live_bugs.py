@@ -100,3 +100,20 @@ def test_agent_cannot_give_one_person_another_persons_time(monkeypatch):
     monkeypatch.setattr(handler, "answer_question", lambda *a, **k: "Papa can walk at 9 AM.")
     body = {"request": {**REQ, "replay": True}, "plans": FINAL, "question": "Will Papa enjoy it?"}
     assert "9 AM" not in json.loads(handler.handle_ask(body)["body"])["answer"]
+
+
+def test_false_least_bad_is_caught():
+    """Live on Nova Pro: a 9 AM commute was called "the least bad slot" while 10 AM was cleaner."""
+    p = {"options": [{"start": "10:00", "avg_pm2_5": 140.3}, {"start": "08:00", "avg_pm2_5": 184.3}],
+         "all_options": []}
+    nine = {"start": "09:00", "avg_pm2_5": 168.6}
+    assert agent_mod._false_cleanest("Your ride can't move, and 9 AM is the least bad slot, so wear an N95.", p, nine)
+    assert agent_mod._false_cleanest("9 AM is the best time for it.", p, nine)
+    assert not agent_mod._false_cleanest("Your ride can't move, so wear an N95 at 9 AM.", p, nine)
+    assert not agent_mod._false_cleanest("10 AM is the least bad slot.", p, p["options"][0])
+
+
+def test_indoor_reason_matches_card():
+    """Live on Nova Pro: "done indoors at 2 PM ... cleanest outdoor PM2.5 is 74" while the card said 75."""
+    assert agent_mod._AWKWARD.search("Papa's walk should be done indoors at 2 PM, as the cleanest is 75.")
+    assert not agent_mod._AWKWARD.search("Papa should walk indoors: even the cleanest time, 2 PM, is about 75.")

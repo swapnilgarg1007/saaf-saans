@@ -129,7 +129,7 @@ def _allowed_numbers(p: dict) -> set[str]:
     for o in [p.get("usual"), must] + p["options"]:
         if not o:
             continue
-        nums.update({str(round(o["avg_pm2_5"])), str(whole(o["avg_pm2_5"]))})
+        nums.add(str(whole(o["avg_pm2_5"])))  # same rounding as the card, so 74.5 is "75", never "74"
         for t in (o["start"], o["end"]):
             h, m = (int(x) for x in t.split(":"))
             nums.update({str(h), f"{h:02d}", str(h % 12 or 12), str(m), f"{m:02d}", t})
@@ -176,7 +176,8 @@ TRAVEL_BUFFER_MIN = 30
 
 
 # Words from the data the model was shown ("usual_time_not_allowed"), or "You, move your run".
-_AWKWARD = re.compile(r"\b(?:not allowed|candidates?|verdict|rule default)\b|^You\b", re.I)
+_AWKWARD = re.compile(r"\b(?:not allowed|candidates?|verdict|rule default)\b|^You\b"
+                      r"|\bindoors? at \d", re.I)  # "do it indoors at 2 PM" mixes the indoor plan with the outdoor time
 MUCH_CLEANER = 5.0  # µg/m³
 
 
@@ -295,9 +296,13 @@ def _drop_half_claim(reason: str) -> str:
     return HALF_CLAIM.sub("", reason)
 
 
+# "Cleanest", "least bad", "best time" and the like all claim no allowed time is cleaner.
+_SUPERLATIVE = re.compile(r"\b(cleanest|least[ -]bad|best|safest|lowest)\b", re.I)
+
+
 def _false_cleanest(reason: str, p: dict, chosen: dict | None) -> bool:
     """True if the reason calls a time the cleanest when another allowed time is cleaner."""
-    if not chosen or "cleanest" not in reason.lower():
+    if not chosen or not _SUPERLATIVE.search(reason):
         return False
     return any(o["avg_pm2_5"] < chosen["avg_pm2_5"] - NEAR_TIE for o in p.get("all_options", []) + p["options"])
 
