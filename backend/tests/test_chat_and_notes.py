@@ -13,8 +13,8 @@ from planner import note_busy, plan_day  # noqa: E402
 PAPA = {"id": "p1", "name": "Papa", "type": "asthma_heart"}
 AARAV = {"id": "p2", "name": "Aarav", "type": "child"}
 ME = {"id": "p3", "name": "Me", "type": "healthy_adult"}
-# Bad morning, clean 1 to 4 PM, 58 at 4 PM, very poor after that.
-HOURLY = {**{h: 95 for h in range(24)}, 12: 70, 13: 48, 14: 43, 15: 41, 16: 58, 17: 82, 18: 106, 19: 123}
+# Bad morning, clean 1 to 4 PM, just inside the limit until 5 PM, very poor after that.
+HOURLY = {**{h: 95 for h in range(24)}, 12: 70, 13: 48, 14: 43, 15: 41, 16: 58, 17: 59, 18: 106, 19: 140, 20: 120}
 
 
 def _walk(earliest="06:00", latest="18:00"):
@@ -100,7 +100,7 @@ def test_office_until_note_keeps_the_commute():
 @pytest.mark.parametrize("q", ["Can Papa go at 3pm or 6pm?", "Can Papa go at 3 or 6?"])
 def test_two_times_get_two_verdicts(q):
     a = _ask(q)
-    assert "3 PM: about 41 µg/m³, within" in a and "6 PM: about 106 µg/m³, above" in a
+    assert "3 PM: about 47 µg/m³, within" in a and "6 PM: about 119 µg/m³, above" in a
 
 
 @pytest.mark.parametrize("q", ["Can Papa go between 4 and 6?", "Can Papa go from 4 to 6 pm?", "Can Papa go 4-6?"])
@@ -137,5 +137,5 @@ def test_over_the_limit_is_never_answered_with_just_a_mask():
 
 def test_hindi_two_times_and_range():
     a = _ask("क्या पापा 3 या 6 बजे जा सकते हैं?")
-    assert "3 बजे: PM2.5 लगभग 41" in a and "6 बजे: PM2.5 लगभग 106" in a and not a.startswith("हाँ")
+    assert "3 बजे: PM2.5 लगभग 47" in a and "6 बजे: PM2.5 लगभग 119" in a and not a.startswith("हाँ")
     assert _ask("क्या पापा 4 से 6 बजे के बीच जा सकते हैं?").startswith("सिर्फ़")

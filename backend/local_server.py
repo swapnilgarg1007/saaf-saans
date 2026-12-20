@@ -10,6 +10,7 @@ import argparse
 import os
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qsl, urlsplit
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--no-agent", action="store_true", help="skip Bedrock, use rule-based reasons")
@@ -29,6 +30,7 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("content-length") or 0)
         event = {
             "rawPath": self.path.split("?")[0],
+            "queryStringParameters": dict(parse_qsl(urlsplit(self.path).query)),
             "requestContext": {"http": {"method": self.command}},
             "body": self.rfile.read(length).decode("utf-8"),
         }

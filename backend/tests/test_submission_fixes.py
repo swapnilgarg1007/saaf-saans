@@ -177,7 +177,7 @@ def test_symptoms_go_to_a_doctor():
 
 
 def test_two_plans_for_one_person_are_told_apart():
-    hourly = _day({15: 40}, 50)
+    hourly = _day({15: 40, 16: 40}, 50)
     plans = [{"id": "a1", "activity": "Cricket", "kind": "sport", "usual_start": "07:00", "duration_min": 60,
               "people": ["p2"], "window": {"earliest": "06:00", "latest": "20:00"}},
              {"id": "a2", "activity": "Football", "kind": "sport", "usual_start": "18:00", "duration_min": 60,
@@ -185,10 +185,10 @@ def test_two_plans_for_one_person_are_told_apart():
     planned, final = _plan(plans, hourly)
     football = next(f for f in final if f["id"] == "a2")
     a = rules_answer("Why was Aarav's football moved?", planned, hourly, final)
-    assert a.lower().startswith("football") and "6 AM" in a, a
+    assert a.lower().startswith("football") and "2 PM" in a, a
     a = rules_answer("Why was Aarav's cricket moved?", planned, hourly, final)
     assert not a.lower().startswith("football"), a
-    assert football["suggested_start"] == "06:00"
+    assert football["suggested_start"] == "14:00"
 
 
 def test_malformed_requests_never_crash():

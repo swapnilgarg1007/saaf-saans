@@ -3,6 +3,7 @@
 Routes:
   POST /plan  body = plan request (see README)        -> planned day
   POST /ask   body = {"request": ..., "plans": [...], "question": "..."} -> answer
+  POST /share body = {"request": ..., "result": ..., "token": "...", "sender": "Meera"} -> share id
 """
 
 import hashlib
@@ -200,10 +201,39 @@ def handle_share(body) -> dict:
         return _response(400, {"error": "This plan can't be shared. Plan your day again, then share it."})
     if len(_canonical(body["request"], result)) > 200_000:
         return _response(400, {"error": "This plan is too large to share."})
-    share_id = _save(body["request"], result)
+    sender = body.get("sender")
+    if sender is not None and not (isinstance(sender, str) and len(sender.strip()) <= MAX_NAME):
+        return _response(400, {"error": f"Keep your name under {MAX_NAME} characters."})
+    request = body["request"]
+    if sender and sender.strip():
+        request, result = name_the_sender(request, result, " ".join(sender.split()))
+    share_id = _save(request, result)
     if not share_id:
         return _response(503, {"error": "Couldn't make a share link right now. Try again in a minute."})
     return _response(200, {"share_id": share_id})
+
+
+def name_the_sender(req: dict, result: dict, name: str) -> tuple[dict, dict]:
+    """"Me" means nobody on Papa's phone, where "your bike ride" would read as his own.
+    Put the sender's name in the copy that is shared."""
+    import voice
+    req, result = json.loads(json.dumps(req)), json.loads(json.dumps(result))
+    mine = lambda n: isinstance(n, str) and n.strip().lower() == "me"
+    for person in req.get("people", []):
+        if mine(person.get("name")):
+            person["name"] = name
+    for p in result.get("plans", []):
+        if not any(mine(n) for n in p.get("people") or []):
+            continue
+        p["people"] = [name if mine(n) else n for n in p["people"]]
+        reason = re.sub(r"\b[Yy]our\b", lambda m: f"{name}'s", p.get("reason") or "")
+        reason = re.sub(r"\byou's\b", lambda m: f"{name}'s", reason)
+        if re.search(r"\byou\b", reason, re.I):  # "so you breathe less": the fixed wording reads better than a swap
+            reason = voice.line_for(p, "en") if "error" not in p else reason
+        p["reason"] = reason
+        if "error" not in p:
+            p["line_hi"] = voice.line_for(p, "hi")
+    return req, result
 
 
 def _save(req: dict, result: dict) -> str | None:

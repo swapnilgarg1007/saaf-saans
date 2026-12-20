@@ -1,27 +1,26 @@
 import { useState } from "react";
 import { cleanestStretch, smoothPath } from "../lib/dayCurve.js";
 import { strictestLimit } from "../lib/limits.js";
-import { categoryRuns } from "../lib/summary.js";
+import { t } from "../lib/i18n.js";
+import { categoryRuns, changedTime } from "../lib/summary.js";
 import { formatTime, toMinutes } from "../lib/time.js";
 
-// Shorter CPCB names for narrow phones, where the full names collide.
-const SHORT = { Satisfactory: "Satisf.", Moderate: "Mod.", "Very Poor": "V. poor" };
 const DAY = 1440;
 const TICKS = [0, 3, 6, 9, 12, 15, 18, 21];
 const pct = (minutes) => `${(minutes / DAY) * 100}%`;
 
-function Lane({ plan }) {
+function Lane({ plan, tx }) {
   const start = toMinutes(plan.suggested_start);
   const length = toMinutes(plan.suggested_end) - start;
   const original = plan.original_start ? toMinutes(plan.original_start) : null;
   const indoors = plan.status === "indoor_swap";
-  const moved = plan.status === "moved" && original !== null && original !== start;
+  const moved = changedTime(plan);
   const later = original < start;
   const from = later ? original + length : start + length;
   const to = later ? start : original;
   const now = indoors
-    ? "Indoors instead"
-    : `${formatTime(plan.suggested_start)}${plan.status === "kept" ? ", kept" : plan.status === "mask" ? ", with an N95" : ""}`;
+    ? tx.laneIndoors
+    : plan.status === "kept" ? tx.laneKept(plan.suggested_start) : plan.status === "mask" ? tx.laneMask(plan.suggested_start) : tx.time(plan.suggested_start);
   // Time labels sit on the outer side of each end, so the arrow between them stays clear.
   const side = (minutes, outerRight) => (outerRight && minutes + length < DAY - 270 ? "right" : outerRight ? "left" : minutes > 230 ? "left" : "none");
   const oldSide = original === null ? "none" : side(original, !later);
@@ -35,7 +34,7 @@ function Lane({ plan }) {
       <p className="lane-name">
         <b>{plan.activity}</b> <span>{plan.people.join(", ")}</span>
         <span className="sr-only">
-          : {moved ? `moved from ${formatTime(plan.original_start)} to ` : ""}
+          : {moved ? tx.movedFrom(plan.original_start) : ""}
           {now}
         </span>
       </p>
@@ -45,12 +44,12 @@ function Lane({ plan }) {
             <span className="ghost" style={{ left: pct(original), width: pct(length) }} />
             {(indoors || oldSide !== "none") && (
               <s className="lane-time" style={tag(original, indoors ? "left" : oldSide)}>
-                {formatTime(plan.original_start)}
+                {tx.time(plan.original_start)}
               </s>
             )}
           </>
         )}
-        {moved && to > from && <span className={`arrow ${later ? "" : "arrow-back"}`} style={{ left: pct(from), width: `calc(${pct(to - from)} - ${crowded ? 68 : 0}px)` }} />}
+        {moved && to - from >= 60 && <span className={`arrow ${later ? "" : "arrow-back"}`} style={{ left: pct(from), width: `calc(${pct(to - from)} - ${crowded ? 68 : 0}px)` }} />}
         {indoors ? (
           <b className="lane-time" style={original === null ? { left: 0 } : tag(original, "right")}>
             {now}
@@ -72,7 +71,8 @@ function Lane({ plan }) {
 }
 
 /** The day's smog as one shape, the strictest limit across it, and each plan moving under that line. */
-export default function Timeline({ timeline, plans, request }) {
+export default function Timeline({ timeline, plans, request, ui = "en" }) {
+  const tx = t(ui);
   const [hover, setHover] = useState(null); // index of the block under the pointer
   const strict = strictestLimit(request, plans);
   const top = Math.max(60, (strict?.limit || 0) * 1.08, ...timeline.map((b) => b.pm2_5));
@@ -103,9 +103,9 @@ export default function Timeline({ timeline, plans, request }) {
   return (
     <section className="timeline" aria-labelledby="timeline-title">
       <div className="timeline-head">
-        <h3 id="timeline-title">The day's smog, and where your plans went</h3>
+        <h3 id="timeline-title">{tx.chartTitle}</h3>
         <p>
-          Cleanest from {formatTime(clean.start)} to {formatTime(clean.end)}
+          {tx.cleanest(clean.start, clean.end)}
         </p>
       </div>
 
@@ -143,7 +143,7 @@ export default function Timeline({ timeline, plans, request }) {
             {strict && (
               <div className="limit" style={{ top: `${y(strict.limit)}%` }} aria-hidden="true">
                 <span>
-                  {strict.name} limit <b>{strict.limit}</b>
+                  {tx.limitOf(strict.person, "")}<b>{strict.limit}</b>
                 </span>
               </div>
             )}
@@ -151,7 +151,7 @@ export default function Timeline({ timeline, plans, request }) {
               {timeline.map((b) => (
                 <li key={b.start} className={`smog-value ${strict && b.pm2_5 < strict.limit && y(b.pm2_5) - y(strict.limit) < 22 ? "smog-value-under" : ""}`} style={{ left: pct(mid(b)), top: `${y(b.pm2_5)}%` }}>
                   <span className="sr-only">
-                    {formatTime(b.start)} to {formatTime(b.end)}: {b.category}, PM2.5
+                    {tx.span(b.start, b.end)}: {tx.category(b.category)}, PM2.5{" "}
                   </span>
                   {Math.round(b.pm2_5)}
                 </li>
@@ -160,19 +160,19 @@ export default function Timeline({ timeline, plans, request }) {
             {over && (
               <p className={`smog-tip ${hover > timeline.length / 2 ? "smog-tip-left" : ""}`} style={{ left: pct(hover > timeline.length / 2 ? toMinutes(over.start) : toMinutes(over.end)) }} aria-hidden="true">
                 <b>
-                  {formatTime(over.start)} to {formatTime(over.end)}
+                  {tx.span(over.start, over.end)}
                 </b>
                 <span className={`dot air-${over.color}`} />
-                {over.category}, {Math.round(over.pm2_5)} µg/m³
+                {tx.category(over.category)}, {Math.round(over.pm2_5)} µg/m³
               </p>
             )}
           </div>
-          {strict && <p className="sr-only">{`${strict.name} limit is ${strict.limit}.`}</p>}
+          {strict && <p className="sr-only">{`${tx.limitOf(strict.person, strict.limit)}.`}</p>}
           <div className="runs" aria-hidden="true">
             {runs.map((r) => (
               <span key={r.start} className={`run air-${r.color}`} style={{ gridColumn: `${toMinutes(r.start) / 180 + 1} / span ${r.span}` }}>
-                <span className="run-full">{r.category}</span>
-                <span className="run-abbr">{SHORT[r.category] || r.category}</span>
+                <span className="run-full">{tx.category(r.category)}</span>
+                <span className="run-abbr">{tx.categoryShort(r.category)}</span>
               </span>
             ))}
           </div>
@@ -187,11 +187,11 @@ export default function Timeline({ timeline, plans, request }) {
           {plans
             .filter((p) => !p.error)
             .map((p) => (
-              <Lane key={p.id} plan={p} />
+              <Lane key={p.id} plan={p} tx={tx} />
             ))}
         </ul>
       </div>
-      <p className="timeline-key">Higher means dirtier. Numbers are PM2.5 in µg/m³, averaged over 3 hours. The shaded hours are the cleanest.</p>
+      <p className="timeline-key">{tx.chartKey}</p>
     </section>
   );
 }

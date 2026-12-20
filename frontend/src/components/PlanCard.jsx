@@ -1,13 +1,12 @@
-import { CATEGORY_HI, t } from "../lib/i18n.js";
-import { airCategory, airColor, dropPercent } from "../lib/summary.js";
+import { t } from "../lib/i18n.js";
+import { airCategory, airColor, changedTime, dropPercent } from "../lib/summary.js";
 import { calendarHref } from "../lib/calendar.js";
 import { formatTime, friendlyTimes } from "../lib/time.js";
 import { ChevronIcon } from "./icons.jsx";
-import LanguagePick from "./LanguagePick.jsx";
 import VoiceButton from "./VoiceButton.jsx";
 
 /** Usual time vs new time, as two bars: the drop is visible at a glance. */
-function Compare({ plan }) {
+function Compare({ plan, tx }) {
   const drop = dropPercent(plan);
   if (drop === null) return null;
   const before = plan.original_avg_pm2_5;
@@ -21,12 +20,12 @@ function Compare({ plan }) {
     <div className="compare" role="img" aria-label={`PM2.5 about ${Math.round(before)} at ${formatTime(plan.original_start)}, about ${Math.round(after)} at ${formatTime(plan.suggested_start)}: ${drop}% less.`}>
       {rows.map((r) => (
         <div key={r.label} className={`compare-row compare-${r.label} air-${airColor(r.pm)}`} aria-hidden="true">
-          <span className="compare-time">{formatTime(r.time)}</span>
+          <span className="compare-time">{tx.time(r.time)}</span>
           <span className="compare-track">
             <span className="compare-bar" style={{ "--w": r.pm / scale, "--from-w": before / scale }} />
           </span>
           <span className="compare-value">
-            {Math.round(r.pm)} <small>{airCategory(r.pm)}</small>
+            {Math.round(r.pm)} <small>{tx.category(airCategory(r.pm))}</small>
           </span>
         </div>
       ))}
@@ -35,30 +34,26 @@ function Compare({ plan }) {
 }
 
 /** The safe times the rules offered, and which one was picked: the AI can only choose from these. */
-function WhySafe({ plan }) {
+function WhySafe({ plan, tx }) {
   const options = plan.options || [];
   if (!options.length) return null;
-  const verdict = { good: "within the ideal level", ok: "within the limit", unsafe: "above the limit" };
   return (
     <details className="why-safe">
       <summary>
-        Why this time? <ChevronIcon />
+        {tx.whyTitle} <ChevronIcon />
       </summary>
       <p className="note">
-        Fixed rules scored every start time against {plan.people.join(" and ")}'s limit of {plan.limit} µg/m³ and offered these.{" "}
-        {plan.reason_source === "agent"
-          ? "Nova Lite picked one, and code checked every time and number in its reason against this list."
-          : "The rules picked the cleanest that fits."}
+        {tx.whyIntro(plan.people, plan.limit, plan.reason_source === "agent", plan.status === "kept")}
       </p>
       <ul>
         {options.map((o) => (
           <li key={o.start} className={o.start === plan.suggested_start ? "why-picked" : undefined}>
             <b>
-              {formatTime(o.start)} to {formatTime(o.end)}
+              {tx.span(o.start, o.end)}
             </b>
             <span className={`dot air-${o.color}`} aria-hidden="true" />
-            {Math.round(o.avg_pm2_5)} µg/m³, {verdict[o.verdict] || o.verdict}
-            {o.start === plan.suggested_start && <em> (picked)</em>}
+            {Math.round(o.avg_pm2_5)} µg/m³, {tx.verdict[o.verdict] || o.verdict}
+            {o.start === plan.suggested_start && <em> {tx.picked}</em>}
           </li>
         ))}
       </ul>
@@ -66,7 +61,7 @@ function WhySafe({ plan }) {
   );
 }
 
-export default function PlanCard({ plan, activity, plans, lang, onLang, date, ui = "en", place = "" }) {
+export default function PlanCard({ plan, activity, plans, lang, date, ui = "en", place = "" }) {
   const tx = t(ui);
   if (plan.error) {
     return (
@@ -78,7 +73,7 @@ export default function PlanCard({ plan, activity, plans, lang, onLang, date, ui
   }
 
   const indoors = plan.status === "indoor_swap";
-  const moved = plan.status === "moved" && plan.original_start !== plan.suggested_start;
+  const moved = changedTime(plan);
 
   return (
     <li className="card">
@@ -95,13 +90,13 @@ export default function PlanCard({ plan, activity, plans, lang, onLang, date, ui
         {(moved || indoors) && plan.original_start && (
           <>
             <s>
-              <span className="sr-only">Was </span>
+              <span className="sr-only">{tx.was}</span>
               {tx.time(plan.original_start)}
             </s>
             <svg viewBox="0 0 28 12" width="28" height="12" aria-hidden="true">
               <path d="M1 6h24M20 1.500 25.500 6 20 10.500" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            <span className="sr-only">now </span>
+            <span className="sr-only">{tx.now}</span>
           </>
         )}
         <strong>{indoors ? tx.indoors : tx.time(plan.suggested_start)}</strong>
@@ -112,11 +107,17 @@ export default function PlanCard({ plan, activity, plans, lang, onLang, date, ui
       ) : (
         <p className="reason">{friendlyTimes(plan.reason)}</p>
       )}
-      <Compare plan={plan} />
-      {dropPercent(plan) === null && (
+      {indoors && plan.if_must && (
+        <div className="if-must">
+          <b>{tx.mustTitle}</b>
+          <p>{tx.must(plan.if_must)}</p>
+        </div>
+      )}
+      <Compare plan={plan} tx={tx} />
+      {dropPercent(plan) === null && !plan.if_must && (
       <p className="air-line">
         <span className={`dot air-${plan.color}`} aria-hidden="true" />
-        {tx.air(ui === "hi" ? CATEGORY_HI[plan.category] || plan.category : plan.category, Math.round(plan.avg_pm2_5), indoors)}
+        {tx.air(tx.category(plan.category), Math.round(plan.avg_pm2_5), indoors)}
       </p>
       )}
       {plan.people.length > 0 && (
@@ -129,15 +130,14 @@ export default function PlanCard({ plan, activity, plans, lang, onLang, date, ui
             label={tx.playFor(plan.people[0])}
             className="voice-card"
           />
-          {onLang && <LanguagePick name={`voice-lang-${plan.id}`} lang={lang} onChange={onLang} className="segmented-light segmented-small" />}
+          {!indoors && plan.suggested_start && (
+        <a className="button-quiet calendar-link" href={calendarHref(plan, date, place)} download={`${plan.activity.replace(/[^\w ]+/g, "").trim() || "plan"}.ics`}>
+          {tx.calendar}
+        </a>
+          )}
         </div>
       )}
-      {!indoors && plan.suggested_start && (
-        <a className="button-quiet calendar-link" href={calendarHref(plan, date, place)} download={`${plan.activity.replace(/[^\w ]+/g, "").trim() || "plan"}.ics`}>
-          Add to calendar
-        </a>
-      )}
-      <WhySafe plan={plan} />
+      <WhySafe plan={plan} tx={tx} />
     </li>
   );
 }

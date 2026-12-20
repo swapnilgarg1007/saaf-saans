@@ -10,6 +10,7 @@ const TYPES = [
   ["child", "Child"],
   ["elder", "Elder"],
   ["asthma_heart", "Asthma or heart condition", "Asthma or heart"],
+  ["pregnant", "Pregnant"],
 ].map(([value, label, short]) => ({ value, label, short, hint: `PM2.5 limit ${LIMITS[value]}`, icon: <PersonIcon type={value} /> }));
 
 export default function FamilyStep({ form, update, errors }) {
@@ -70,7 +71,7 @@ export default function FamilyStep({ form, update, errors }) {
       <button type="button" className="button-add" onClick={add} disabled={people.length >= MAX_ITEMS}>
         <PlusIcon /> Add a person
       </button>
-      {!IS_MOCK && <p className="note">Names, health tags and plans are saved with your result. Nicknames work fine.</p>}
+      {!IS_MOCK && <p className="note">Nothing is saved on our servers unless you make a share link. Nicknames work fine.</p>}
     </section>
   );
 }

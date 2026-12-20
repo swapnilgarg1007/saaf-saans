@@ -28,7 +28,7 @@ _MEDICAL = re.compile(r"\b(inhaler|medicines?|medication|tablets?|dose|doctor|sy
                       r"|cough\w*|wheez\w*|fever|sick|unwell|ill|dizzy|headache|tight chest|short of breath|out of breath"
                       r"|chest|tightness|breathing (?:problems?|trouble|difficult\w*)|difficulty (?:in )?breathing|can(?:'|’)?t breathe|cannot breathe"
                       r"|asthma attack|attack|vomit\w*|sore throat|burning eyes|nausea)\b", re.I)
-_ABOUT_PLAN = re.compile(r"\b(why|reason|mov(?:e|ed|ing)|chang(?:e|ed)|when|what about|what time|how about|kept|indoors?)\b|क्यों|बदल|कब|किस समय|के बारे में", re.I)
+_ABOUT_PLAN = re.compile(r"\b(how much (?:cleaner|less|better)|why|reason|mov(?:e|ed|ing)|chang(?:e|ed)|when|what about|what time|how about|kept|indoors?)\b|क्यों|बदल|कब|किस समय|के बारे में", re.I)
 _MASK = re.compile(r"\b(masks?|n95|wear)\b|मास्क", re.I)
 _MEDICAL_HI = re.compile(r"दवा|दवाई|इनहेलर|डॉक्टर|साँस फूल|सांस फूल|सीने|सीना|छाती|खाँसी|खांसी|खाँस|खांस|बुखार|बीमार|तबीयत|चक्कर|सिर दर्द|सिरदर्द"
                          r"|\b(khansi|bukhar|beemar|bimar|tabiyat)\b", re.I)
@@ -73,8 +73,12 @@ def _spoken_times(question: str) -> str:
     return re.sub(r"साढ़े\s*(\d{1,2})", r"\1:30", q)
 
 
+# The "2.5" and "PM" in "PM2.5" aren't a clock time.
+_PM25 = re.compile(r"\bpm\s?2[.,]?5\b|पीएम\s?2[.,]?5", re.I)
+
+
 def _find_time(question: str) -> int | None:
-    question = _spoken_times(question)
+    question = _spoken_times(_PM25.sub("smog", question))
     late = bool(_LATE.search(question)) and not _EARLY.search(question)
     early = bool(_EARLY.search(question)) and not _LATE.search(question)
     found = [m for m in _TIME.finditer(question) if m.group(3) or not _NOT_A_TIME.match(question, m.end())]
@@ -253,6 +257,87 @@ def plan_in_question(question: str, planned: dict) -> dict | None:
     return _find_plan(question, [p for p in planned["plans"] if "error" not in p])
 
 
+_WHAT_IS_PM = re.compile(r"^\W*(?:what(?:'s|’s| is| does)|explain|define|meaning of)\s+(?:a |the )?pm\s?2[.,]?5(?:\s+mean)?\W*$"
+                         r"|^\W*(?:pm|पीएम)\s?2[.,]?5\s*(?:क्या|kya\b)", re.I)
+PM25_ANSWER = ("PM2.5 is dust and smoke so fine that it gets deep into the lungs: particles 2.5 microns wide or smaller. "
+               "The numbers here are micrograms of it in each cubic metre of air (µg/m³), so lower is cleaner.")
+PM25_ANSWER_HI = ("PM2.5 धूल और धुएँ के बहुत बारीक कण हैं, जो साँस के साथ फेफड़ों में गहराई तक जाते हैं। "
+                  "यहाँ के अंक बताते हैं कि एक घन मीटर हवा में ये कितने माइक्रोग्राम हैं, इसलिए कम अंक यानी साफ़ हवा।")
+_HOW_MUCH = re.compile(r"\bhow much (?:cleaner|less|better)\b", re.I)
+_OPEN_QUESTION = re.compile(r"\bwhat (?:else )?(?:can|could|should) (?:\w+ ){1,3}do\b|\bhow far\b|\bwhich (?:mask|n95)\b", re.I)
+_INSIDE_AIR = re.compile(r"\b(windows?|purifiers?|ventilat\w*|air out|khidki)\b|खिड़की|खिड़कियाँ|खिड़कियां|प्यूरीफायर", re.I)
+_WHY_AIR = re.compile(r"\bwhy\b.*\b(air|smog|morning|pollution)\b.*\b(bad|worse|worst|dirty|dirtier|high|higher|poor|polluted)\b", re.I)
+WHY_AIR = ("On cold, still winter nights, smoke and dust stay trapped close to the ground, so the early morning is usually bad. "
+           "Once the sun warms the ground, the air mixes and the smog thins out, usually in the afternoon.")
+WHY_AIR_HI = "ठंडी, शांत रातों में धुआँ और धूल ज़मीन के पास फँस जाते हैं, इसलिए सुबह की हवा अक्सर ख़राब होती है। धूप निकलने पर हवा घुलती है और दोपहर तक धुंध कम हो जाती है।"
+
+# Relations people ask about. A question about Mummy must not be answered with Papa's limit.
+_KIN = [("Mummy", r"mummy|mumma|mom|mum|mother|maa|ammi|amma|मम्मी|माँ|मां"), ("Papa", r"papa|dad|daddy|father|pitaji|abbu|पापा|पिताजी"),
+        ("Dadi", r"dadi|दादी"), ("Nani", r"nani|नानी"), ("Dada", r"dada|dadaji|दादा|दादाजी"), ("Nana", r"nana|nanaji|नाना|नानाजी"),
+        ("Grandma", r"grandma|grandmother|granny"), ("Grandpa", r"grandpa|grandfather")]
+_GRAND = {"Grandma": {"Dadi", "Nani"}, "Grandpa": {"Dada", "Nana"}}
+_ASKED_NAME = re.compile(r"\b(?:[Cc]an|[Ww]ill|[Ss]hould|[Cc]ould|[Mm]ay)\s+([A-Z][a-z]{2,})\b")
+_NOT_NAMES = {"the", "this", "that", "they", "she", "her", "his", "you", "our", "everyone", "everybody", "anyone", "someone", "all",
+              "both", "kids", "children", "pollution", "smog", "air", "going", "walking", "playing", "saaf", "nova"}
+
+
+def _kin_in(text: str) -> set[str]:
+    return {name for name, pattern in _KIN if re.search(rf"(?<![\w\u0900-\u097F])(?:{pattern})(?![\w\u0900-\u097F])", text, re.I)}
+
+
+def _not_in_plan(question: str, plans: list[dict]) -> str | None:
+    """Someone the question names who isn't in the plan, when nobody who is in it is named."""
+    names = [m["name"] for p in plans for m in p["people"]]
+    if any(re.search(rf"\b{re.escape(n.lower())}\b", question.lower()) for n in names if n.lower() != "me") \
+            or any(_hindi_name_match(question, [p]) for p in plans):
+        return None
+    here = set().union(*(_kin_in(n) for n in names)) if names else set()
+    for who in sorted(_kin_in(question)):
+        same = _GRAND.get(who, set()) | {who} | {g for g, members in _GRAND.items() if who in members}
+        if not same & here:
+            return who
+        return None
+    asked = _ASKED_NAME.search(question)
+    if asked and asked.group(1).lower() not in _NOT_NAMES and not any(
+            asked.group(1).lower() in p["activity"].lower() for p in plans):
+        return asked.group(1)
+    return None
+
+
+_DURATION = re.compile(r"(?<!in )(?<!within )\b(\d+(?:\.\d+)?|an?|one|two|three|half an)\s*[- ]?(hours?|hrs?|minutes?|mins?)\b|(\d+(?:\.\d+)?)\s*(घंटे|घंटा|मिनट)", re.I)
+
+
+def _asked_duration(question: str) -> int | None:
+    m = _DURATION.search(question)
+    if not m:
+        return None
+    number, unit = (m.group(1) or m.group(3)).lower(), (m.group(2) or m.group(4)).lower()
+    value = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "half an": 0.5}.get(number)
+    value = float(number) if value is None else value
+    minutes = round(value * (60 if unit.startswith("h") or unit.startswith("घ") else 1))
+    return minutes if 5 <= minutes <= 720 else None
+
+
+def _length_en(minutes: int) -> str:
+    h, m = divmod(minutes, 60)
+    return " ".join(([f"{h} hour{'s' if h > 1 else ''}"] if h else []) + ([f"{m} minutes"] if m else []))
+
+
+def _length_hi(minutes: int) -> str:
+    h, m = divmod(minutes, 60)
+    return " ".join(([f"{h} घंटे"] if h else []) + ([f"{m} मिनट"] if m else []))
+
+
+def _inside_air(hourly: dict, not_before: int, hi: bool) -> str:
+    from voice import time_hi
+    day = {h: v for h, v in hourly.items() if 5 <= h <= 21 and v is not None and h * 60 >= not_before}
+    if hi:
+        out = "साफ़ साँस सिर्फ़ बाहर जाने का समय तय करता है, घर के अंदर की हवा नहीं।"
+        return out + (f" बाहर की हवा सबसे साफ़ {time_hi(to_hhmm(min(day, key=day.get) * 60))} रहेगी, PM2.5 लगभग {whole(min(day.values()))}।" if day else "")
+    out = "This plan only covers time outdoors, so it can't judge windows or purifiers."
+    return out + (f" The outdoor air is cleanest around {clock(to_hhmm(min(day, key=day.get) * 60))}, with PM2.5 about {whole(min(day.values()))} µg/m³." if day else "")
+
+
 def _who(p: dict) -> str:
     names = [m["name"] for m in p["people"]]
     if [n.lower() for n in names] == ["me"]:
@@ -262,14 +347,37 @@ def _who(p: dict) -> str:
 
 def rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[dict], not_before: int = 0) -> str | None:
     """not_before: minutes after midnight when planning for today (earlier times have passed)."""
+    if _WHAT_IS_PM.search(question):
+        return PM25_ANSWER_HI if _DEVANAGARI.search(question) else PM25_ANSWER
+    question = _PM25.sub("smog", question)
     hi = bool(_DEVANAGARI.search(question))  # a question in Hindi gets its answer in Hindi
     if _MEDICAL.search(question) or _MEDICAL_HI.search(question):
         return MEDICAL_ANSWER_HI if hi else MEDICAL_ANSWER
     from voice import time_hi
     plans = [p for p in planned["plans"] if "error" not in p]
     final = {p.get("id"): p for p in final_plans if isinstance(p, dict)}
+    if _INSIDE_AIR.search(question):
+        return _inside_air(hourly, not_before, hi)
+    if _WHY_AIR.search(question):
+        return WHY_AIR_HI if hi else WHY_AIR
+    stranger = _not_in_plan(question, plans)
+    if stranger:
+        names = " और ".join(dict.fromkeys(m["name"] for p in plans for m in p["people"])) if hi else \
+            " and ".join(dict.fromkeys("you" if m["name"].lower() == "me" else m["name"] for p in plans for m in p["people"]))
+        if hi:
+            return f"{stranger} इस योजना में नहीं हैं। यह योजना इनके लिए है: {names}। \"योजना बदलिए\" से उन्हें जोड़िए, क्योंकि हर किसी की सीमा अलग होती है।"
+        return f"{stranger} isn't in this plan, which covers {names}. Add them with Edit plans first, because each person's limit is different."
+    if _OPEN_QUESTION.search(question):
+        return None  # "What can Papa do indoors?": not about a time, so the AI may answer (and is checked)
     when = _find_time(question)
     plan = _find_plan(question, plans)
+    asked = _asked_duration(question)
+    if plan and asked:
+        # "for 2 hours": check the whole time asked about, not the plan's usual length.
+        plan = {**plan, "duration_min": asked}
+        if when is None and not any(x[0].search(question) for x in PERIODS) and not NOW.search(question):
+            start = final.get(plan["id"], {}).get("suggested_start")
+            when = to_minutes(start) if start else None
 
     if _OTHER_TIMES.search(question) and plan:
         return _other_times(plan, final.get(plan["id"], {}), when, hi)
@@ -324,18 +432,18 @@ def rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[d
             return f"There's no forecast for {clock(to_hhmm(when))}. Try a time during the day."
         cat = category(pm)["category"]
         v = verdict(pm, plan["limits"])
-        at = clock(to_hhmm(when))
+        at = clock(to_hhmm(when)) + (f" for {_length_en(asked)}" if asked else "")
         limit = plan["limits"]["limit"]
         if hi:
-            at_hi, best_hi, cat_hi = time_hi(to_hhmm(when)), time_hi(best_start), CATEGORY_HI.get(cat, cat)
+            at_hi, best_hi, cat_hi = time_hi(to_hhmm(when)) + (f" से {_length_hi(asked)} तक" if asked else ""), time_hi(best_start), CATEGORY_HI.get(cat, cat)
             if v == "unsafe":
-                return (f"बेहतर है नहीं। {at_hi} PM2.5 लगभग {whole(pm)} रहने का अनुमान है ({cat_hi}), जो "
+                return (f"बेहतर है नहीं। {at_hi} PM2.5 {_over_hi(pm, limit)} रहने का अनुमान है ({cat_hi}), जो "
                         f"{_who_hi(plan)} सीमा {limit} से ज़्यादा है। " + _plan_line(plan, chosen, best_start, best_pm, True))
             tail_hi = "" if abs(pm - best_pm) < 3 or best_pm > limit else f" {best_hi} हवा और साफ़ है, लगभग {whole(best_pm)}।"
             return (f"हाँ। {at_hi} PM2.5 लगभग {whole(pm)} रहने का अनुमान है ({cat_hi}), जो {_who_hi(plan)} "
                     f"सीमा {limit} के अंदर है।" + tail_hi + _mask_hi(pm) + _outside_window(plan, chosen, when, True))
         if v == "unsafe":
-            return (f"Better not. At {at} PM2.5 is forecast at about {whole(pm)} µg/m³, which is {cat} and above "
+            return (f"Better not. At {at} PM2.5 is forecast at {_over_en(pm, limit)} µg/m³, which is {cat} and above "
                     f"{_who(plan)} limit of {limit}. " + _plan_line(plan, chosen, best_start, best_pm, False))
         tail = "" if abs(pm - best_pm) < 3 or best_pm > limit else f" {clock(best_start)} is still cleaner, at about {whole(best_pm)}."
         return (f"Yes. At {at} PM2.5 is forecast at about {whole(pm)} µg/m³ ({cat}), within {_who(plan)} limit of {limit}."
@@ -365,9 +473,14 @@ def rules_answer(question: str, planned: dict, hourly: dict, final_plans: list[d
         return (f"{air}, within {_who(plan)} limit of {limit}, so the plan doesn't need a mask. "
                 "An N95 still cuts exposure, and if a doctor has advised one, follow that.")
 
-    if plan and when is None and _ABOUT_PLAN.search(question) and not _CLEANEST.search(question) and final.get(plan["id"], {}).get("reason"):
+    if plan and when is None and _ABOUT_PLAN.search(question) and (_HOW_MUCH.search(question) or not _CLEANEST.search(question)) and final.get(plan["id"], {}).get("reason"):
         # "Why was cricket moved?", "What about Papa?": the plan's own checked reason answers it.
-        return HHMM.sub(lambda m: clock(m.group(0)), final[plan["id"]]["reason"])
+        reason = HHMM.sub(lambda m: clock(m.group(0)), final[plan["id"]]["reason"])
+        usual, now = plan.get("usual"), final[plan["id"]].get("avg_pm2_5")
+        if _HOW_MUCH.search(question) and usual and now and now < usual["avg_pm2_5"]:
+            drop = round(100 * (usual["avg_pm2_5"] - now) / usual["avg_pm2_5"])
+            return f"About {drop}% cleaner: PM2.5 goes from about {whole(usual['avg_pm2_5'])} to {whole(now)} µg/m³."
+        return reason
 
     if plan and when is None and _SAFETY_Q.search(question) and not _CLEANEST.search(question) and final.get(plan["id"]):
         # "Will Aarav be okay?", "Can Papa go out today?": answer from the checked plan, not the AI.
@@ -407,7 +520,8 @@ _OTHER_TIMES = re.compile(r"\bwhat else\b|\b(?:another|other|different|alternati
 def _other_times(plan: dict, chosen: dict, when: int | None, hi: bool) -> str:
     """'Papa can't go at 3, what else?': the next cleanest safe times from the plan's own list."""
     from voice import time_hi
-    skip = {when, to_minutes(chosen["suggested_start"]) if chosen.get("suggested_start") else None}
+    # Told which time doesn't work, offer the rest, the planned one included.
+    skip = {when if when is not None else to_minutes(chosen["suggested_start"]) if chosen.get("suggested_start") else None}
     picked: list[dict] = []
     for o in sorted(plan.get("all_options", []), key=lambda o: o["avg_pm2_5"]):
         if o["verdict"] != "unsafe" and to_minutes(o["start"]) not in skip and len(picked) < 3:
@@ -439,9 +553,9 @@ def _each_time(plan: dict, times, hourly: dict, not_before: int, hi: bool) -> st
         elif pm is None:
             parts.append(f"{at}: पूर्वानुमान नहीं है।" if hi else f"{at}: no forecast.")
         elif hi:
-            parts.append(f"{at}: PM2.5 लगभग {whole(pm)}, {_who_hi(plan)} सीमा {limit} " + ("के अंदर।" + _mask_hi(pm) if pm <= limit else "से ज़्यादा, बेहतर है नहीं।"))
+            parts.append(f"{at}: PM2.5 {_over_hi(pm, limit)}, {_who_hi(plan)} सीमा {limit} " + ("के अंदर।" + _mask_hi(pm) if pm <= limit else "से ज़्यादा, बेहतर है नहीं।"))
         else:
-            parts.append(f"{at}: about {whole(pm)} µg/m³, " + (f"within {_who(plan)} limit of {limit}." + _mask_en(pm) if pm <= limit
+            parts.append(f"{at}: {_over_en(pm, limit)} µg/m³, " + (f"within {_who(plan)} limit of {limit}." + _mask_en(pm) if pm <= limit
                                                                         else f"above {_who(plan)} limit of {limit}, so better not."))
     return " ".join(parts)
 
@@ -493,6 +607,15 @@ def _group_answer(question: str, plans: list[dict], when: int | None, hourly: di
     out += f" Within the limit for {', '.join(inside)}." if inside else ""
     out += "".join(f" It also clashes with the note \"{p['note']}\"." for p in clash)
     return out + (f" PM2.5 is above {MASK_ABOVE}, so anyone within their limit should wear an N95." if inside and pm > MASK_ABOVE else "")
+
+
+def _over_en(pm: float, limit: int) -> str:
+    """60.3 against a limit of 60 is "just over 60", not "about 60, above the limit of 60"."""
+    return f"just over {limit}" if pm > limit >= whole(pm) else f"about {whole(pm)}"
+
+
+def _over_hi(pm: float, limit: int) -> str:
+    return f"{limit} से थोड़ा ज़्यादा" if pm > limit >= whole(pm) else f"लगभग {whole(pm)}"
 
 
 def _mask_en(pm: float) -> str:

@@ -7,7 +7,7 @@ choice. It can never pick a time or a number that isn't in this output.
 import math
 import re
 
-from rules import COMMUTE_MASK_ABOVE, MASK_ABOVE, NON_SWAPPABLE_KINDS, PERSON_TYPES, category, strictest, verdict
+from rules import COMMUTE_MASK_ABOVE, IF_MUST_BELOW, MASK_ABOVE, NON_SWAPPABLE_KINDS, PERSON_TYPES, category, strictest, verdict
 
 DEFAULT_EARLIEST = "05:00"
 DEFAULT_LATEST = "21:00"
@@ -35,33 +35,128 @@ def _clock(h: int, m: int, mer: str | None) -> int | None:
     return h * 60 + m if 0 <= h <= 24 else None
 
 
+# ---- Plain-language variants, rewritten to the simple forms the patterns below read ----
+_WORDS = {w: str(i) for i, w in enumerate("one two three four five six seven eight nine ten eleven twelve".split(), 1)}
+_WORD = "|".join(_WORDS)
+_DEVA_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+_OCLOCK = r"(?:\s*(?:baje|बजे))?"
+_HM = r"(\d{1,2}(?:[:.]\d{2})?)"
+
+
+def _normal_note(note: str | None) -> str:
+    """'school from eight to two', '0800-1400', '8 baje se 2 baje tak', 'स्कूल 8 से 2' -> 'school 8 to 2'."""
+    t = (note or "").translate(_DEVA_DIGITS)
+    t = re.sub(r"\b([ap])\.\s?m\b\.?", r"\1m", t, flags=re.I)
+    t = re.sub(r"(\d\s*[ap])\.\s?m\b\.?", r"\1m", t, flags=re.I)
+    t = re.sub(rf"\b({_WORD})\b(?=\s*(?:to|till|until|-|am\b|pm\b))", lambda m: _WORDS[m.group(1).lower()], t, flags=re.I)
+    t = re.sub(rf"\b(to|till|until|from|at|after|before|by)\s+({_WORD})\b", lambda m: f"{m.group(1)} {_WORDS[m.group(2).lower()]}", t, flags=re.I)
+    t = re.sub(r"\b([01]\d|2[0-3])([0-5]\d)\s*(-|–|to)\s*([01]\d|2[0-4])([0-5]\d)\b", r"\1:\2 to \4:\5", t)
+    t = re.sub(rf"{_HM}{_OCLOCK}\s*(?:ke baad|के बाद)", r"after \1", t, flags=re.I)
+    t = re.sub(rf"{_HM}{_OCLOCK}\s*(?:se pehle|se pahle|से पहले)", r"before \1", t, flags=re.I)
+    t = re.sub(rf"{_HM}{_OCLOCK}\s*(?:se|से)\s*{_HM}{_OCLOCK}(?:\s*(?:tak|तक))?", r"\1 to \2", t, flags=re.I)
+    t = re.sub(rf"{_HM}{_OCLOCK}\s*(?:tak|तक)", r"until \1", t, flags=re.I)
+    for hindi, english in (("स्कूल", "school"), ("कॉलेज", "college"), ("ऑफ़िस", "office"), ("ऑफिस", "office"), ("ट्यूशन", "tuition")):
+        t = t.replace(hindi, english)
+    return t
+
+
+_BUSY_WORD = re.compile(r"\b(school|college|class(?:es)?|office|work|tuition|coaching|busy|exam|meeting)\b", re.I)
+_FREE = re.compile(r"(?<!not )(?<!n't )(?<!never )\b(free|available|only|just)\b", re.I)
+_DAY_OFF = re.compile(r"\bno (school|college|class(?:es)?|office|work|tuition|coaching)\b|\b(school|office|college) (?:is )?(?:off|closed|holiday)\b", re.I)
+_AFTER = re.compile(rf"\b(?:after|not before|no earlier than)\s+{_T}", re.I)
+_BEFORE = re.compile(rf"\b(?:before|done by|finish(?:ed)? by|over by|end by|home by|back by|not after|no later than)\s+{_T}", re.I)
+_PART_ONLY = re.compile(r"\bonly (?:in the |the )?(morning|afternoon|evening)s?\b|\b(morning|afternoon|evening)s? only\b", re.I)
+_PARTS = {"morning": (5 * 60, 12 * 60), "afternoon": (12 * 60, 17 * 60), "evening": (16 * 60, 21 * 60)}
+_SCHOOL_STARTS = re.compile(rf"\bschool (?:starts|begins|is|opens)?\s*(?:at|from)\s+{_T}(?!\s*(?:to|till|until|-))", re.I)
+_EVENT_AT = re.compile(rf"\b(?:appointment|physio|physiotherapy|tuition|class|coaching|dentist|meeting|exam|doctor)\b[^,;.\d]*?\bat\s+{_T}(?!\s*(?:to|till|until|-|–))", re.I)
+SCHOOL_ENDS = 14 * 60  # when a note only says when school starts
+
+
+def _clauses(note: str) -> list[str]:
+    return [c for c in re.split(r"[,;।\n]|\.(?!\d)|\b(?:and|but|aur)\b", note) if c.strip()]
+
+
+def _one_time(h, m, mer, default_pm) -> int | None:
+    h, m = int(h), int(m or 0)
+    if not mer and 1 <= h <= 12:
+        mer = "p" if h == 12 or default_pm(h) else "a"
+    return _clock(h, m, mer or None)
+
+
+def _is_free_clause(clause: str) -> bool:
+    return bool(_FREE.search(clause)) and not _BUSY_WORD.search(clause)
+
+
+def note_window(note: str | None) -> tuple[int, int] | None:
+    """When a note says the activity CAN happen: 'free 3 to 5 pm', 'after 5pm only', 'must be before 9 am',
+    'only evenings'. Minutes after midnight, or None if the note doesn't say."""
+    start, end = 0, 24 * 60
+    for clause in _clauses(_normal_note(note)):
+        if _BUSY_WORD.search(clause):
+            continue  # "school after 10": that's when they're busy
+        part = _PART_ONLY.search(clause)
+        if part:
+            a, z = _PARTS[(part.group(1) or part.group(2)).lower()]
+            start, end = max(start, a), min(end, z)
+        if _is_free_clause(clause):
+            for a, z in note_busy_ranges(clause):
+                start, end = max(start, a), min(end, z)
+        for found in _AFTER.findall(clause):
+            t = _one_time(*found, default_pm=lambda h: h <= 7)
+            start = max(start, t or 0)
+        for found in _BEFORE.findall(clause):
+            t = _one_time(*found, default_pm=lambda h: h <= 4)
+            end = min(end, t or 24 * 60)
+    return (start, end) if (start, end) != (0, 24 * 60) and start < end else None
+
+
+def note_busy_ranges(text: str) -> list[tuple[int, int]]:
+    """Every "8 to 2" in a text, as minutes after midnight."""
+    out = []
+    for h1, m1, mer1, h2, m2, mer2 in _RANGE.findall(text):
+        span = _range_minutes(h1, m1, mer1, h2, m2, mer2)
+        if span:
+            out.append(span)
+    return out
+
+
+def _range_minutes(h1, m1, mer1, h2, m2, mer2) -> tuple[int, int] | None:
+    h1, h2, m1, m2 = int(h1), int(h2), int(m1 or 0), int(m2 or 0)
+    if not mer1 and not mer2 and h1 <= 12 and h2 <= 12:
+        # No AM/PM: 6-11 starts are mornings ("6:30 to 8", "school 8 to 2"),
+        # 1-5 starts are afternoons ("tuition 5 to 7").
+        start = _clock(h1, m1, "a" if 6 <= h1 <= 11 else ("p" if 1 <= h1 <= 5 else None))
+        end = _clock(h2, m2, None) if h2 > 12 else None
+        if end is None:
+            end = _clock(h2, m2, "a")
+            while end is not None and start is not None and end <= start:
+                end += 12 * 60
+    else:
+        start = _clock(h1, m1, mer1 or mer2) if h1 <= 12 else _clock(h1, m1, None)
+        end = _clock(h2, m2, mer2 or mer1) if h2 <= 12 else _clock(h2, m2, None)
+        if start is not None and end is not None and end <= start and not mer1:
+            start = _clock(h1, m1, "a" if (mer2 or "").lower() == "p" else "p")
+        elif start is not None and end is not None and end <= start and not mer2 and h2 <= 12:
+            end += 12 * 60  # "school 8 AM to 2", "7:30am-1:30": the end is in the afternoon
+    if start is None or end is None or not 0 <= start < end <= 24 * 60:
+        return None
+    return start, end
+
+
 def note_busy(note: str | None, usual: int | None = None, duration: int = 0, kind: str = "") -> list[tuple[int, int]]:
     """Busy periods (minutes after midnight) written in a note, like 'school 8 to 2'.
 
     usual, duration and kind describe the plan the note belongs to.
     """
+    # "free 3 to 5" says when it can happen (see note_window); "no school today" is no clash at all.
+    note = ", ".join(c for c in _clauses(_normal_note(note)) if not _is_free_clause(c) and not _DAY_OFF.search(c))
     spans = []
-    for h1, m1, mer1, h2, m2, mer2 in _RANGE.findall(note or ""):
-        h1, h2, m1, m2 = int(h1), int(h2), int(m1 or 0), int(m2 or 0)
-        if not mer1 and not mer2 and h1 <= 12 and h2 <= 12:
-            # No AM/PM: 6-11 starts are mornings ("6:30 to 8", "school 8 to 2"),
-            # 1-5 starts are afternoons ("tuition 5 to 7").
-            start = _clock(h1, m1, "a" if 6 <= h1 <= 11 else ("p" if 1 <= h1 <= 5 else None))
-            end = _clock(h2, m2, None) if h2 > 12 else None
-            if end is None:
-                end = _clock(h2, m2, "a")
-                while end is not None and start is not None and end <= start:
-                    end += 12 * 60
-        else:
-            start = _clock(h1, m1, mer1 or mer2) if h1 <= 12 else _clock(h1, m1, None)
-            end = _clock(h2, m2, mer2 or mer1) if h2 <= 12 else _clock(h2, m2, None)
-            if start is not None and end is not None and end <= start and not mer1:
-                start = _clock(h1, m1, "a" if (mer2 or "").lower() == "p" else "p")
-            elif start is not None and end is not None and end <= start and not mer2 and h2 <= 12:
-                end += 12 * 60  # "school 8 AM to 2", "7:30am-1:30": the end is in the afternoon
-        if start is None or end is None or not 0 <= start < end <= 24 * 60:
+    for found in _RANGE.findall(note):
+        span = _range_minutes(*found)
+        if not span:
             continue
-        if usual is not None:
+        (start, end), mer1, mer2 = span, found[2], found[5]
+        if usual is not None and kind not in NON_SWAPPABLE_KINDS:  # trips: see trip_spans
             # A note like "practice 6:30 to 8" describes the activity itself, not a clash:
             # it starts at about the usual time (in either half of the day if no AM/PM was written).
             starts = {start} if (mer1 or mer2) else {start, (start + 720) % 1440}
@@ -88,7 +183,30 @@ def note_busy(note: str | None, usual: int | None = None, duration: int = 0, kin
                 begin = done
         if begin < end:
             spans.append((begin, end))
-    return spans
+    if not spans:
+        for found in _SCHOOL_STARTS.findall(note):
+            start = _one_time(*found, default_pm=lambda h: h <= 4)
+            if start is not None and start < SCHOOL_ENDS:
+                spans.append((start, SCHOOL_ENDS))
+        for found in _EVENT_AT.findall(note):
+            start = _one_time(*found, default_pm=lambda h: h <= 7)
+            if start is not None and not (usual is not None and abs(start - usual) <= 30):
+                spans.append((start, min(start + 60, 24 * 60)))
+    return trip_spans(spans, usual, duration) if kind in NON_SWAPPABLE_KINDS and usual is not None else spans
+
+
+def trip_spans(spans: list[tuple[int, int]], usual: int, duration: int) -> list[tuple[int, int]]:
+    """Busy periods as a trip sees them. The ride home starts when work ends, so there's no 30-minute
+    gap after it; the ride there may take until its usual arrival, but not make anyone later than that."""
+    out = []
+    for a, z in spans:
+        if usual >= z - 15:  # going home: any time from the end of work (or the usual time, if a little earlier)
+            z = min(z, usual) - TRAVEL_BUFFER_MIN
+        elif usual <= a + 30:  # going there
+            a = max(a, usual + duration)
+        if a < z:
+            out.append((a, z))
+    return out
 
 
 def clashes(start: int, duration: int, spans: list[tuple[int, int]]) -> bool:
@@ -113,18 +231,26 @@ def to_hhmm(minutes: int) -> str:
 
 
 def avg_exposure(hourly: dict[int, float], start_min: int, duration_min: int) -> float | None:
-    """Time-weighted average PM2.5 over the activity."""
+    """Time-weighted average PM2.5 over the activity.
+
+    Each hourly value is the air at that moment, so the air between two hours is blended between them,
+    the same way the opening screen draws it. Holding one value for the whole hour would make a
+    4:30 PM start look cleaner than it is while the smog is rising.
+    """
+    if duration_min <= 0:
+        return None
     end_min = start_min + duration_min
-    total, weight, t = 0.0, 0, start_min
+    total, t = 0.0, start_min
     while t < end_min:
         hour = t // 60
         if hour not in hourly:
             return None
+        here, after = hourly[hour], hourly.get(hour + 1, hourly[hour])
         step = min(end_min, (hour + 1) * 60) - t
-        total += hourly[hour] * step
-        weight += step
+        middle = (t - hour * 60 + step / 2) / 60
+        total += (here + (after - here) * middle) * step
         t += step
-    return round(total / weight, 1) if weight else None
+    return round(total / duration_min, 1)
 
 
 def timeline(hourly: dict[int, float]) -> list[dict]:
@@ -139,18 +265,30 @@ def timeline(hourly: dict[int, float]) -> list[dict]:
     return blocks
 
 
+# The model isn't accurate to 2 µg/m³, so times this close count as equally clean.
+NEAR_TIE = 2.0
+
+
+def cleanest(options: list[dict]) -> dict:
+    """The cleanest option. Among near ties, the one that starts in the cleanest air."""
+    low = min(o["avg_pm2_5"] for o in options)
+    ties = [o for o in options if o["avg_pm2_5"] <= low + NEAR_TIE]
+    return min(ties, key=lambda o: (o.get("pm_at_start", o["avg_pm2_5"]), o["start"]))
+
+
 def _spaced_best(candidates: list[dict], n: int = 3, gap_min: int = 120) -> list[dict]:
     """Best n options, at least gap_min apart so the choices really differ."""
-    chosen = []
-    for c in sorted(candidates, key=lambda c: (c["avg_pm2_5"], c["_start"])):
-        if all(abs(c["_start"] - o["_start"]) >= gap_min for o in chosen):
-            chosen.append(c)
-        if len(chosen) == n:
-            break
+    chosen, left = [], list(candidates)
+    while left and len(chosen) < n:
+        best = cleanest(left)
+        chosen.append(best)
+        left = [o for o in left if abs(o["_start"] - best["_start"]) >= gap_min]
     return chosen
 
 
-def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_before: int = 0) -> dict:
+def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_before: int = 0,
+             also_busy: list[tuple[int, int]] | None = None) -> dict:
+    """also_busy: busy times written in the same people's other plans."""
     members = [people_by_id[p] for p in plan.get("people", []) if p in people_by_id]
     limits = strictest([m["type"] for m in members])
     duration = int(plan.get("duration_min", 60))
@@ -163,13 +301,22 @@ def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_befor
         pm = avg_exposure(hourly, start, duration)
         if pm is None:
             return None
-        return {"_start": start, "start": to_hhmm(start), "end": to_hhmm(start + duration),
+        return {"_start": start, "pm_at_start": hourly[start // 60] + (hourly.get(start // 60 + 1, hourly[start // 60]) - hourly[start // 60]) * (start % 60) / 60,
+                "start": to_hhmm(start), "end": to_hhmm(start + duration),
                 "avg_pm2_5": pm, **category(pm), "verdict": verdict(pm, limits)}
 
     # When planning for today, times that have already passed are not options.
-    window_start = max(earliest, not_before)
     busy = note_busy(plan.get("note"), usual, duration, plan.get("kind", "other"))
-    usual_passed = usual < not_before or clashes(usual, duration, busy)
+    if also_busy:
+        extra = trip_spans(also_busy, usual, duration) if plan.get("kind") in NON_SWAPPABLE_KINDS else also_busy
+        busy += [b for b in extra if b not in busy]
+    # "after 5pm only", "must be before 9 am": the note narrows the window from the form.
+    allowed = note_window(plan.get("note"))
+    if allowed:
+        earliest, latest_end = max(earliest, allowed[0]), min(latest_end, allowed[1])
+    window_start = max(earliest, not_before)
+    outside_note = bool(allowed) and not (allowed[0] <= usual and usual + duration <= allowed[1])
+    usual_passed = usual < not_before or outside_note or clashes(usual, duration, busy)
 
     # Candidates: every whole hour in the window, plus the usual time,
     # minus anything that clashes with busy times in the note.
@@ -181,20 +328,28 @@ def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_befor
         starts.add(first_left)
     every = [o for o in (option(s) for s in sorted(starts)) if o]
     candidates = [o for o in every if not clashes(o["_start"], duration, busy)]
+    if not candidates:  # a short window, like 3:10 to 3:55, can miss every whole hour
+        quarters = range(first_left, latest_end - duration + 1, 15)
+        every = [o for o in (option(s) for s in sorted({*quarters, *([window_start] if window_start <= latest_end - duration else [])})) if o]
+        candidates = [o for o in every if not clashes(o["_start"], duration, busy)]
     if plan.get("kind") in NON_SWAPPABLE_KINDS:
         # A commute is tied to work or school hours: shift it a little, never to the afternoon.
         candidates = [o for o in candidates if abs(o["_start"] - usual) <= COMMUTE_SHIFT_MIN]
     usual_opt = option(usual)
 
     if not candidates:
+        if allowed and latest_end - duration < earliest:
+            return {"id": plan["id"], "error": f"The note \"{plan.get('note', '')}\" leaves no room in this plan's time window. Change the window or the note."}
         if not_before and (latest_end - duration < not_before or not every):
             return {"id": plan["id"], "error": "This plan's time window has already passed today. Try planning for tomorrow."}
+        if every and not busy:
+            return {"id": plan["id"], "error": "This trip's window is more than an hour from its usual time. Change the window or the usual time."}
         if every:
-            return {"id": plan["id"], "error": f"Every time in this plan's window clashes with the note \"{plan.get('note', '')}\". Widen the window or change the note."}
+            return {"id": plan["id"], "error": f"Every time in this plan's window clashes with {_note_name(plan)}. Widen the window or change the note."}
         return {"id": plan["id"], "error": "No forecast data inside this plan's time window."}
     # Did the note change the answer? Then the reason should say so.
     cleanest_any = min(every, key=lambda o: o["avg_pm2_5"])
-    note_shaped = bool(busy) and clashes(cleanest_any["_start"], duration, busy)
+    note_shaped = bool(plan.get("note")) and (bool(allowed) or (bool(busy) and clashes(cleanest_any["_start"], duration, busy)))
 
     options = _spaced_best(candidates)
     best = options[0]
@@ -218,7 +373,7 @@ def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_befor
     if usual_opt and usual_opt["avg_pm2_5"] > 0 and choice["avg_pm2_5"] < usual_opt["avg_pm2_5"]:
         drop_pct = round(100 * (usual_opt["avg_pm2_5"] - choice["avg_pm2_5"]) / usual_opt["avg_pm2_5"])
 
-    clean = lambda o: {k: v for k, v in o.items() if not k.startswith("_")} if o else None
+    clean = lambda o: {k: v for k, v in o.items() if not k.startswith("_") and k != "pm_at_start"} if o else None
     return {
         "id": plan["id"],
         "activity": plan.get("activity", "Activity"),
@@ -237,7 +392,7 @@ def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_befor
         "note_shaped": note_shaped,
         "default": {"status": status, "start": choice["start"], "end": choice["end"],
                     "avg_pm2_5": choice["avg_pm2_5"], "drop_pct": drop_pct},
-        "usual_clashes": bool(usual_opt) and clashes(usual, duration, busy),
+        "usual_clashes": bool(usual_opt) and (outside_note or clashes(usual, duration, busy)),
     }
 
 
@@ -246,8 +401,29 @@ def plan_day(people: list[dict], plans: list[dict], hourly: dict[int, float], no
     people_by_id = {p["id"]: p for p in people}
     return {
         "timeline": timeline(hourly),
-        "plans": [plan_one(p, people_by_id, hourly, not_before) for p in plans],
+        "plans": [plan_one(p, people_by_id, hourly, not_before, _busy_elsewhere(p, plans, people_by_id)) for p in plans],
     }
+
+
+def _busy_elsewhere(plan: dict, plans: list[dict], people_by_id: dict) -> list[tuple[int, int]]:
+    """School hours in the note on Aarav's cricket keep his cycling out of school too."""
+    out: list[tuple[int, int]] = []
+    for other in plans:
+        shared = set(other.get("people", [])) & set(plan.get("people", []))
+        if other is plan or not shared or not other.get("note"):
+            continue
+        if len(other["people"]) > 1:  # whose school is it? Only use the note for someone it names
+            note = other["note"].lower()
+            shared = {i for i in shared if i in people_by_id and re.search(rf"\b{re.escape(people_by_id[i]['name'].lower())}\b", note)}
+        if shared:
+            spans = note_busy(other["note"], to_minutes(other["usual_start"]), int(other.get("duration_min", 60)),
+                              "" if other.get("kind") in NON_SWAPPABLE_KINDS else other.get("kind", "other"))
+            out += [b for b in spans if b not in out]
+    return out
+
+
+def _note_name(plan: dict) -> str:
+    return f"the note \"{plan['note']}\"" if plan.get("note") else "busy hours in this person's other plan"
 
 
 def template_reason(p: dict, status: str, start: str, mention_note: bool | None = None) -> str:
@@ -300,7 +476,7 @@ def _template_reason(p: dict, status: str, start: str) -> str:
         return (f"{who[0].upper() + who[1:]} usual time for {p['activity'].lower()} ({usual['start'] if usual else 'earlier'}) has already passed. "
                 f"Go at {start}: PM2.5 about {whole(chosen['avg_pm2_5'])} µg/m³, the cleanest time left in its window.")
     if status == "moved" and usual and p.get("usual_clashes"):
-        return (f"{who[0].upper() + who[1:]} usual time ({usual['start']}) clashes with the note, so go at {start}: "
+        return (f"{who[0].upper() + who[1:]} usual time ({usual['start']}) clashes with {'the note' if p.get('note') else 'their busy hours'}, so go at {start}: "
                 f"PM2.5 about {whole(chosen['avg_pm2_5'])} µg/m³, the cleanest time that fits.")
     if status == "moved" and usual and chosen["avg_pm2_5"] >= usual["avg_pm2_5"]:
         return (f"Go at {start} for {who} {p['activity'].lower()}: PM2.5 about {whole(chosen['avg_pm2_5'])} µg/m³, "
@@ -318,4 +494,18 @@ def _template_reason(p: dict, status: str, start: str) -> str:
         if verdict(chosen["avg_pm2_5"], p["limits"]) == "unsafe":
             return f"The air around {start} is above the safe level (about {pm} µg/m³) and this trip can't move much. Wear an N95 mask for {p['activity'].lower()}."
         return f"PM2.5 is about {pm} µg/m³ at {start} and this trip can't move much. Wear an N95 mask for {p['activity'].lower()}."
-    return f"No safe outdoor time in this plan's window (best is about {whole(chosen['avg_pm2_5'])} µg/m³). Do {p['activity'].lower()} indoors instead."
+    return (f"No outdoor time in this plan's window is within {who} limit of {p['limits']['limit']}: even the cleanest is about "
+            f"{whole(chosen['avg_pm2_5'])} µg/m³. Do {p['activity'].lower()} indoors instead.")
+
+
+def if_must(p: dict) -> dict | None:
+    """The least bad time for a plan that should be indoors, for a family that can't skip it.
+
+    None when even that time is in "Poor" air or worse: then the only advice is to stay in."""
+    best = cleanest(p["all_options"]) if p.get("all_options") else None
+    if not best or best["verdict"] != "unsafe" or best["avg_pm2_5"] > IF_MUST_BELOW:
+        return None
+    usual = p.get("usual")
+    better = usual and usual["start"] != best["start"] and usual["avg_pm2_5"] > best["avg_pm2_5"]
+    return {"start": best["start"], "end": best["end"], "avg_pm2_5": best["avg_pm2_5"],
+            "instead_of": usual["avg_pm2_5"] if better else None, "usual_start": usual["start"] if better else None}

@@ -71,7 +71,7 @@ def test_voice_makes_no_claim_about_the_whole_day():
 
 def test_text_rounds_like_the_chart():
     cricket = next(p for p in FINAL if p["id"] == "a1")
-    assert cricket["avg_pm2_5"] == 42.5 and "to 43 " in cricket["reason"]
+    assert cricket["avg_pm2_5"] == 45.7 and "to 46 " in cricket["reason"]
 
 
 def test_false_cleanest_is_caught():

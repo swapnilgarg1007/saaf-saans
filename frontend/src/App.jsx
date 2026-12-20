@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getShared, IS_MOCK, planDay, warmUp } from "./api.js";
+import { getShared, planDay, warmUp } from "./api.js";
 import DescribeDay from "./components/DescribeDay.jsx";
 import HowItWorks from "./components/HowItWorks.jsx";
 import OpeningScreen from "./components/OpeningScreen.jsx";
@@ -12,7 +12,6 @@ import Results from "./components/Results.jsx";
 import { CITIES } from "./lib/cities.js";
 import { buildRequest, fromParsed, REPLAY, validate } from "./lib/request.js";
 import { formatDate, istDate } from "./lib/time.js";
-import sample from "./mock/sample-request.json";
 
 // For recording the demo: open the site with ?demo to use one saved Delhi day, so every take has the same numbers.
 const DEMO = new URLSearchParams(window.location.search).has("demo");
@@ -42,6 +41,35 @@ function readOwn(id) {
   }
 }
 
+// The plan on screen but not shared, so a refresh keeps it. This tab only; gone when the tab closes.
+const CURRENT = "saaf-saans-current";
+function saveCurrent(value) {
+  try {
+    sessionStorage.setItem(CURRENT, JSON.stringify(value));
+  } catch {
+    /* storage can be off; the plan just won't survive a refresh */
+  }
+}
+function readCurrent() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(CURRENT) || "null");
+    return saved?.shown?.result && saved.form && Boolean(saved.form.replay) === DEMO ? saved : null;
+  } catch {
+    return null;
+  }
+}
+/** What to open with: the browser keeps history.state across a refresh, so we know which page it was. */
+function restored() {
+  const page = window.history.state?.page;
+  if (page !== "results" && page !== "form") return null;
+  if (new URLSearchParams(window.location.search).get("plan")) return null;
+  const saved = readCurrent();
+  if (!saved) return null;
+  // A form left open overnight must not ask for yesterday.
+  if (!saved.form.replay && saved.form.date < istDate(0)) saved.form.date = istDate(1);
+  return { form: saved.form, describe: saved.describe || "", planned: page === "results" ? saved.shown : null };
+}
+
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function emptyForm() {
@@ -50,15 +78,16 @@ function emptyForm() {
 }
 
 export default function App() {
-  const [form, setForm] = useState(emptyForm);
+  const [start] = useState(restored);
+  const [form, setForm] = useState(() => start?.form || emptyForm());
   const [filled, setFilled] = useState(0); // goes up when the whole form is replaced, so finished plans show folded
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState(null);
-  const [planned, setPlanned] = useState(null); // { request, result, shared?, expiresAt? }
+  const [planned, setPlanned] = useState(start?.planned || null); // { request, result, shared?, expiresAt? }
   const [opening, setOpening] = useState(() => new URLSearchParams(window.location.search).get("plan"));
   const [sharedError, setSharedError] = useState("");
-  const [describe, setDescribe] = useState("");
+  const [describe, setDescribe] = useState(start?.describe || "");
   const formRef = useRef(null);
   const shownPlans = useRef(new Map()); // plans seen on this page, by id, so Back and Forward are instant
   const wanted = useRef(null); // the plan id being loaded; a newer Back or Forward replaces it
@@ -108,7 +137,8 @@ export default function App() {
       wanted.current = null;
       setOpening(null);
       setSharedError("");
-      if (!id) setPlanned(null);
+      const saved = !id && window.history.state?.page === "results" ? readCurrent() : null;
+      if (!id) setPlanned(saved?.shown || null);
       else if (shownPlans.current.has(id)) show(id, shownPlans.current.get(id));
       else loadPlan(id);
     };
@@ -129,7 +159,7 @@ export default function App() {
 
   /** Back to the filled-in form, not the top of the opening screen. */
   const editPlans = () => {
-    window.history.pushState(null, "", addressWithPlan(null));
+    window.history.pushState({ page: "form" }, "", addressWithPlan(null));
     setPlanned(null);
     requestAnimationFrame(() => document.getElementById("manual")?.scrollIntoView({ block: "start" }));
   };
@@ -137,17 +167,6 @@ export default function App() {
   const update = (patch) => {
     setForm((f) => ({ ...f, ...patch }));
     setErrors({});
-  };
-
-  const loadExample = () => {
-    setFilled((n) => n + 1);
-    update({
-      location: sample.location,
-      date: istDate(1),
-      people: structuredClone(sample.people),
-      plans: sample.plans.map((p) => ({ note: "", ...structuredClone(p) })),
-    });
-    setFailure(null);
   };
 
   const fillFromText = (parsed) => {
@@ -184,7 +203,9 @@ export default function App() {
       const shown = { request, result };
       setPlanned(shown);
       // A history entry, so Back returns to the form. Nothing is saved on the server until the person shares.
-      if (!IS_MOCK) window.history.pushState(null, "", addressWithPlan(null));
+      saveCurrent({ shown, form, describe });
+      window.history.replaceState({ page: "form" }, ""); // so a refresh after Back keeps the form too
+      window.history.pushState({ page: "results" }, "", addressWithPlan(null));
     } catch (e) {
       setFailure(e);
       setTimeout(() => formRef.current?.querySelector(".failure")?.scrollIntoView({ block: "center" }), 50);
@@ -244,9 +265,6 @@ export default function App() {
             <div className="manual" id="manual">
               <h2>Check the details</h2>
               <p className="note">Fill these in yourself, or let the box at the top do it.</p>
-              <button type="button" className="button-quiet" onClick={loadExample} disabled={loading}>
-                Load Meera's example
-              </button>
             </div>
             <form
               ref={formRef}

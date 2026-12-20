@@ -30,16 +30,20 @@ notes in English.
 People: one entry per person who has an outdoor activity. Use the name or relation the text uses
 (Papa, Mummy, Dadi, Aarav). If the writer says "I" or "me", use the name "Me".
 type is one of:
+- "pregnant" if the text says she is pregnant
 - "asthma_heart" if the text mentions asthma, breathing trouble, COPD, a heart condition or BP
 - "child" for children (son, daughter, school-age, "my kid", an age under 18)
 - "elder" for grandparents and parents of the writer (Papa, Mummy, Dadi, Nani, Dada, Nana, an age 60+),
   unless they have asthma or a heart condition
-- "healthy_adult" otherwise
+- "healthy_adult" otherwise. Papa, Mummy, Dadi and the like are never "healthy_adult"
 
 Plans: one entry per OUTDOOR activity (walk, run, cricket, football, cycling, commute, yoga in the park,
 playing outside). Skip indoor things (school, office work, tuition) as plans, but put them in the
 note of the plan of the person they affect, for example note "School from 8 AM to 2 PM".
-- usual_start: 24-hour HH:MM. "7" or "7 baje" in the morning means 07:00; "evening 5" means 17:00.
+A trip to or from school or office is a commute plan of its own ("walks home at 2" starts at 14:00).
+If the text describes no outdoor activity, return empty lists.
+- usual_start: 24-hour HH:MM. "7" or "7 baje" in the morning means 07:00; "evening 5" means 17:00;
+  football or play at "4" or "4 baje" means 16:00 unless the text says morning.
 - duration_min: from the text ("6:30 till 8" is 90). If not given: walk 45, run 40, sport 90,
   commute 40, other 60.
 - kind: "sport", "exercise", "commute" or "other".
@@ -51,7 +55,7 @@ Never invent people or activities that the text does not mention."""
 
 class ParsedPerson(BaseModel):
     name: str
-    type: Literal["healthy_adult", "child", "elder", "asthma_heart"]
+    type: Literal["healthy_adult", "child", "elder", "asthma_heart", "pregnant"]
 
 
 class ParsedPlan(BaseModel):
@@ -86,14 +90,47 @@ def _clean_time(value) -> str | None:
     return value if TIME_RE.match(value) else None
 
 
+def _ampm(hhmm: str) -> str:
+    h, m = divmod(to_minutes(hhmm), 60)
+    return f"{h % 12 or 12}{f':{m:02d}' if m else ''} {'AM' if h < 12 else 'PM'}"
+
+
 def _title(activity: str) -> str:
     """'walk' -> 'Walk', keeping the rest as written ('Cricket practice', 'Walk in the park')."""
     text = " ".join(activity.split())[:60]
     return (text[:1].upper() + text[1:]) if text else "Activity"
 
 
-def to_request(day: ParsedDay) -> tuple[list[dict], list[dict], list[str]]:
-    """Validate the model's output and build people and plans for /plan. Returns warnings too."""
+_MORNING = re.compile(r"\b(morning|subah|savere|early|dawn)\b|सुबह|सवेरे", re.I)
+_NIGHT = re.compile(r"\b(midnight|night|raat)\b|\b12\s*a\.?m|रात", re.I)
+_INDOOR_PLAN = re.compile(r"^(?:at |in |goes? to )?(?:the )?(school|college|office|work|office work|tuition|class(?:es)?|coaching|homework)(?: time| hours)?$", re.I)
+_ELDERS = {"papa", "mummy", "mumma", "dadi", "nani", "dada", "nana", "dadaji", "nanaji", "grandma", "grandpa", "grandmother", "grandfather"}
+_PREGNANT = re.compile(r"\bpregnan\w*|गर्भवती|\bgarbhvati\b", re.I)
+
+
+def _split(text: str) -> list[str]:
+    return re.split(r"[,;।\n]|\.(?!\d)|\b(?:and|aur|then|but)\b|और", text)
+
+
+def _settle_time(start: str, activity: str, text: str) -> str | None:
+    """"4 baje football" read as 04:00 means 4 PM unless the family said morning. A start at
+    midnight that nobody wrote means the model found no time at all (None)."""
+    s = to_minutes(start)
+    if not text or s >= 5 * 60:
+        return start
+    if s < 60:
+        return start if _NIGHT.search(text) else None
+    h = s // 60
+    said = [c for c in _split(text) if re.search(rf"(?<![\d:]){h}(?![\d])", c)]
+    if any(_MORNING.search(c) or _NIGHT.search(c) or re.search(rf"(?<!\d){h}(?:[:.]\d\d)?\s*a\.?m", c, re.I) for c in said):
+        return start
+    return to_hhmm(s + 12 * 60)
+
+
+def to_request(day: ParsedDay, text: str = "") -> tuple[list[dict], list[dict], list[str]]:
+    """Validate the model's output and build people and plans for /plan. Returns warnings too.
+
+    text: what the family wrote, used to catch times and health tags the model got wrong."""
     warnings: list[str] = []
     people, ids = [], {}
     for person in day.people[:MAX_ITEMS]:
@@ -102,11 +139,27 @@ def to_request(day: ParsedDay) -> tuple[list[dict], list[dict], list[str]]:
             continue
         pid = f"p{len(people) + 1}"
         ids[name.lower()] = pid
-        people.append({"id": pid, "name": name, "type": person.type})
+        kind = person.type
+        if kind == "healthy_adult":  # the stricter limit when in doubt; the family can change it in the form
+            said = [c for c in _split(text) if _PREGNANT.search(c)]
+            if any(re.search(rf"\b{re.escape(name.lower())}\b", c.lower()) or (name.lower() == "me" and re.search(r"\b(i|i'm|main)\b", c, re.I)) for c in said):
+                kind = "pregnant"
+            elif name.lower() in _ELDERS:
+                kind = "elder"
+        people.append({"id": pid, "name": name, "type": kind})
 
     plans = []
+    indoor: dict[str, str] = {}  # person id -> "School from 8 AM to 2 PM": not a plan, but hours to keep free
     for plan in day.plans[:MAX_ITEMS]:
         start = _clean_time(plan.usual_start)
+        if plan.kind != "commute" and _INDOOR_PLAN.match(plan.activity.strip()):
+            for n in plan.people:
+                if n.lower().strip() in ids and plan.note and re.search(r"\d", plan.note):
+                    indoor[ids[n.lower().strip()]] = " ".join(plan.note.split())[:120]
+            continue
+        was, start = start, _settle_time(start, plan.activity, text) if start else start
+        if start and start != was:
+            warnings.append(f"Took {_title(plan.activity)} as {_ampm(start)}. Change it below if you meant the morning.")
         if not start:
             warnings.append(f"Skipped \"{plan.activity}\": no clear start time.")
             continue
@@ -116,6 +169,8 @@ def to_request(day: ParsedDay) -> tuple[list[dict], list[dict], list[str]]:
             continue
         duration = plan.duration_min if isinstance(plan.duration_min, int) and 5 <= plan.duration_min <= 720 else 60
         s = to_minutes(start)
+        if start != was:  # the window came from the same misread time
+            plan.earliest = plan.latest = None
         earliest = _clean_time(plan.earliest) or DEFAULT_EARLIEST
         latest = _clean_time(plan.latest) or DEFAULT_LATEST
         # The window must contain the usual time and fit the activity.
@@ -144,6 +199,12 @@ def to_request(day: ParsedDay) -> tuple[list[dict], list[dict], list[str]]:
             item["note"] = " ".join(plan.note.split())[:120]
         plans.append(item)
 
+    for item in plans:
+        if not item.get("note"):
+            hours = next((indoor[pid] for pid in item["people"] if pid in indoor), None)
+            if hours:
+                item["note"] = hours
+
     # Keep only people who are in at least one plan.
     used = {pid for p in plans for pid in p["people"]}
     people = [p for p in people if p["id"] in used]
@@ -157,5 +218,5 @@ def parse_text(text: str) -> dict:
 
     agent = Agent(model=_model(), system_prompt=PARSE_SYSTEM_PROMPT, callback_handler=None)
     result = agent(f"Family's description:\n{text}", structured_output_model=ParsedDay)
-    people, plans, warnings = to_request(result.structured_output)
+    people, plans, warnings = to_request(result.structured_output, text)
     return {"people": people, "plans": plans, "warnings": warnings}

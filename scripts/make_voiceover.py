@@ -47,7 +47,7 @@ SCENES = {
     ],
     "4": [
         "One tap.",
-        f"Papa's walk moves from 7 AM to 3 PM, when {PM25} falls from 91 to 41. Less than half.",
+        f"Papa's walk moves from 7 AM to 3 PM, when {PM25} falls from 92 to 43. Less than half.",
         "Aarav's cricket moves to after school, because the plan works around his school hours.",
         "Meera's commute can't really move, so it stays in her window.",
         "Every change comes with one line a parent understands.",

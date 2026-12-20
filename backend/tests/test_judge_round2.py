@@ -41,7 +41,7 @@ def test_commute_in_moderate_air_gets_a_mask_tip():
 
 def test_kept_reason_names_the_cleanest_time_when_it_differs():
     hourly = {h: 50.0 for h in range(24)}
-    hourly[15] = 45.0
+    hourly[15] = hourly[16] = 45.0
     people = [{"id": "p1", "name": "Meera", "type": "healthy_adult"}]
     p = planner.plan_day(people, [_plan(usual="07:00")], hourly)["plans"][0]
     assert p["default"]["status"] == "kept"

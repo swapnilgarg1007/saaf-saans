@@ -4,7 +4,7 @@ PM2.5 values are in µg/m³. Categories follow India's CPCB National AQI
 breakpoints for PM2.5. The personal limits below are Saaf Saans's own choice, not
 CPCB's: CPCB's table says the "Moderate" band (61-90) can cause breathing discomfort
 for people with lung or heart disease, children and older adults, so children and
-elders get the same 60 limit as asthma. Each person type has two limits:
+elders get the same 60 limit as asthma, and so does anyone pregnant. Each person type has two limits:
   ideal  - at or below this, the air is fine for this person
   limit  - above this, the activity should not happen outdoors
 """
@@ -24,11 +24,15 @@ PERSON_TYPES = {
     "child": {"label": "Child", "ideal": 30, "limit": 60},
     "elder": {"label": "Elder", "ideal": 30, "limit": 60},
     "asthma_heart": {"label": "Asthma or heart condition", "ideal": 30, "limit": 60},
+    "pregnant": {"label": "Pregnant", "ideal": 30, "limit": 60},
 }
 
 # Above this, everyone outdoors is told to wear an N95, whatever their limit
 # (CPCB's "Poor" band and above).
 MASK_ABOVE = 90
+# When no time is within the limit, the plan is indoors. If the cleanest time is still at or below
+# this, the plan also names it, for a family that can't skip the outing. Above it: just stay in.
+IF_MUST_BELOW = 90
 # A commute can't move far, so from CPCB's "Moderate" band riders are told an N95 helps.
 COMMUTE_MASK_ABOVE = 60
 

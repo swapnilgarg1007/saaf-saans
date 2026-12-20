@@ -11,6 +11,7 @@ import json
 import os
 import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta, timezone
 
 API_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 FIXTURE_DIR = os.path.join(os.path.dirname(__file__), "fixtures")
@@ -38,6 +39,7 @@ def _fetch_raw(lat: float, lon: float, days: int = 3) -> dict:
         "longitude": lon,
         "hourly": "pm2_5",
         "timezone": "Asia/Kolkata",
+        "past_days": 1,  # just after midnight, the latest station reading is from yesterday
         "forecast_days": days,
     })
     with urllib.request.urlopen(f"{API_URL}?{query}", timeout=10) as resp:
@@ -88,6 +90,9 @@ def get_hourly(lat: float, lon: float, date: str | None, replay: bool) -> tuple[
         source = SOURCE + " (saved forecast from 18 Dec 2026, demo replay)"
 
     dates = available_dates(raw)
+    if not replay:  # yesterday is only there to check a station reading, never to plan
+        today = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d")
+        dates = [d for d in dates if d >= today] or dates
     if date not in dates:
         date = dates[1] if len(dates) > 1 else dates[0]
     hourly = hourly_for_date(raw, date)

@@ -74,16 +74,16 @@
       "suggested_start": "15:00",
       "suggested_end": "16:30",
       "status": "moved",
-      "reason": "Move Aarav's cricket practice from 06:30 to 15:00: PM2.5 drops from about 88 to 43 µg/m³ (52% cleaner). This fits around: Aarav has school from 8 AM to 2 PM.",
-      "original_avg_pm2_5": 87.9,
-      "avg_pm2_5": 42.5,
+      "reason": "Move Aarav's cricket practice from 06:30 to 15:00: PM2.5 drops from about 91 to 46 µg/m³ (50% cleaner). This fits around: Aarav has school from 8 AM to 2 PM.",
+      "original_avg_pm2_5": 90.8,
+      "avg_pm2_5": 45.7,
       "category": "Satisfactory",
       "color": "green",
       "options": [
         {
           "start": "15:00",
           "end": "16:30",
-          "avg_pm2_5": 42.5,
+          "avg_pm2_5": 45.7,
           "category": "Satisfactory",
           "color": "green",
           "verdict": "ok"
@@ -91,7 +91,7 @@
         {
           "start": "06:00",
           "end": "07:30",
-          "avg_pm2_5": 85.1,
+          "avg_pm2_5": 88.1,
           "category": "Moderate",
           "color": "amber",
           "verdict": "unsafe"
@@ -100,7 +100,7 @@
       "reason_source": "rules",
       "limit": 60,
       "mask_advised": false,
-      "line_hi": "Aarav, Cricket practice सुबह साढ़े 6 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 52 प्रतिशत साफ़ होगी।"
+      "line_hi": "Aarav, Cricket practice सुबह साढ़े 6 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 50 प्रतिशत साफ़ होगी।"
     },
     {
       "id": "a2",
@@ -112,16 +112,16 @@
       "suggested_start": "15:00",
       "suggested_end": "15:45",
       "status": "moved",
-      "reason": "Move Papa's morning walk from 07:00 to 15:00: PM2.5 drops from about 91 to 41 µg/m³ (55% cleaner).",
-      "original_avg_pm2_5": 90.8,
-      "avg_pm2_5": 40.7,
+      "reason": "Move Papa's morning walk from 07:00 to 15:00: PM2.5 drops from about 92 to 43 µg/m³ (53% cleaner).",
+      "original_avg_pm2_5": 91.7,
+      "avg_pm2_5": 42.8,
       "category": "Satisfactory",
       "color": "green",
       "options": [
         {
           "start": "15:00",
           "end": "15:45",
-          "avg_pm2_5": 40.7,
+          "avg_pm2_5": 42.8,
           "category": "Satisfactory",
           "color": "green",
           "verdict": "ok"
@@ -129,15 +129,15 @@
         {
           "start": "13:00",
           "end": "13:45",
-          "avg_pm2_5": 47.8,
+          "avg_pm2_5": 45.9,
           "category": "Satisfactory",
           "color": "green",
           "verdict": "ok"
         },
         {
-          "start": "17:00",
-          "end": "17:45",
-          "avg_pm2_5": 62.6,
+          "start": "11:00",
+          "end": "11:45",
+          "avg_pm2_5": 63.6,
           "category": "Moderate",
           "color": "amber",
           "verdict": "unsafe"
@@ -146,7 +146,7 @@
       "reason_source": "rules",
       "limit": 60,
       "mask_advised": false,
-      "line_hi": "Papa, Morning walk सुबह 7 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 55 प्रतिशत साफ़ होगी।"
+      "line_hi": "Papa, Morning walk सुबह 7 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 53 प्रतिशत साफ़ होगी।"
     },
     {
       "id": "a3",
@@ -158,16 +158,16 @@
       "suggested_start": "09:00",
       "suggested_end": "09:40",
       "status": "kept",
-      "reason": "Keep Meera's bike commute at 09:00: PM2.5 about 88 µg/m³, the cleanest time in its window. The air is Moderate on the way, so an N95 is a good idea.",
-      "original_avg_pm2_5": 88.0,
-      "avg_pm2_5": 88.0,
+      "reason": "Keep Meera's bike commute at 09:00: PM2.5 about 85 µg/m³, the cleanest time in its window. The air is Moderate on the way, so an N95 is a good idea.",
+      "original_avg_pm2_5": 84.9,
+      "avg_pm2_5": 84.9,
       "category": "Moderate",
       "color": "amber",
       "options": [
         {
           "start": "09:00",
           "end": "09:40",
-          "avg_pm2_5": 88.0,
+          "avg_pm2_5": 84.9,
           "category": "Moderate",
           "color": "amber",
           "verdict": "ok"

@@ -9,15 +9,29 @@ export default function ShareBar({ request, result, onShared }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  // "Me" means nobody on Papa's phone, so the shared copy carries the sender's name.
+  const hasMe = request.people.some((p) => p.name.trim().toLowerCase() === "me");
+  const [sender, setSender] = useState("");
   const url = shareId ? `${window.location.origin}${window.location.pathname}?plan=${shareId}` : "";
   const text = `Saaf Saans plan for ${formatDate(result.date)}: ${summarise(result.plans)}. Open it to see the new times and hear them in Hindi:`;
   const canNativeShare = typeof navigator.share === "function";
 
   const makeLink = async () => {
+    const name = sender.trim();
+    if (hasMe && (!name || name.toLowerCase() === "me")) {
+      setError("Add your name first, so the family knows which plan is yours.");
+      document.getElementById("sender")?.focus();
+      return;
+    }
+    if (request.people.some((p) => p.name.trim().toLowerCase() === name.toLowerCase())) {
+      setError(`${name} is already in this plan. Use a different name for yourself.`);
+      document.getElementById("sender")?.focus();
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      const id = await sharePlan(request, result);
+      const id = await sharePlan(request, result, hasMe ? name : "");
       setShareId(id);
       onShared?.(id);
     } catch (e) {
@@ -54,6 +68,22 @@ export default function ShareBar({ request, result, onShared }) {
             ? "Anyone with the link can see this plan, with names and health types, and play it aloud for 7 days."
             : "Making a link saves this plan, with names and health types, for 7 days. Nothing is saved until you ask."}
         </p>
+        {hasMe && !shareId && (
+          <div className="sender">
+            <label htmlFor="sender">Your name</label>
+            <input
+              id="sender"
+              value={sender}
+              maxLength={30}
+              autoComplete="given-name"
+              placeholder="Meera"
+              onChange={(e) => {
+                setSender(e.target.value);
+                setError("");
+              }}
+            />
+          </div>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}

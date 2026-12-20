@@ -34,16 +34,16 @@ export function otherGoodTimes(plan) {
   return plan.options.filter((o) => o.verdict !== "unsafe" && o.start !== plan.suggested_start);
 }
 
-const STRICTNESS = ["asthma_heart", "elder", "child", "healthy_adult"];
+const STRICTNESS = ["asthma_heart", "pregnant", "elder", "child", "healthy_adult"];
 
 /** Two starter questions built from the family's own plan. */
-export function suggestedQuestions(request, plans) {
+export function suggestedQuestions(request, plans, tx) {
   const questions = [];
   const people = [...request.people].sort((a, b) => STRICTNESS.indexOf(a.type) - STRICTNESS.indexOf(b.type));
   const moved = new Set(plans.filter((p) => p.status === "moved").map((p) => p.id));
   const person = people.find((x) => request.plans.some((p) => moved.has(p.id) && p.people.includes(x.id)));
-  if (person) questions.push(`Can ${person.name} still go at 8?`);
-  questions.push("What's the cleanest hour?");
+  if (person) questions.push(tx ? tx.qStill(person.name) : `Can ${person.name} still go at 8?`);
+  questions.push(tx ? tx.qCleanest : "What's the cleanest hour?");
   return questions;
 }
 
@@ -65,10 +65,14 @@ export function airColor(pm) {
   return "red";
 }
 
+/** True when the plan goes out at a new time, with or without a mask. */
+export const changedTime = (plan) =>
+  (plan.status === "moved" || plan.status === "mask") && Boolean(plan.original_start) && plan.original_start !== plan.suggested_start;
+
 /** Percent less PM2.5 at the new time, or null when there's nothing to compare. */
 export function dropPercent(plan) {
   const before = plan.original_avg_pm2_5;
-  if (!(before > 0) || plan.status !== "moved") return null;
+  if (!(before > 0) || !changedTime(plan)) return null;
   const drop = Math.round((100 * (before - plan.avg_pm2_5)) / before);
   return drop > 0 ? drop : null;
 }
@@ -91,7 +95,7 @@ const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5
  */
 export function smogAvoided(plans) {
   const moved = plans.filter(
-    (p) => !p.error && p.status === "moved" && p.original_avg_pm2_5 > p.avg_pm2_5 && p.suggested_start && p.suggested_end,
+    (p) => !p.error && (p.status === "moved" || (p.status === "mask" && p.original_start !== p.suggested_start)) && p.original_avg_pm2_5 > p.avg_pm2_5 && p.suggested_start && p.suggested_end,
   );
   if (!moved.length) return null;
   let before = 0;

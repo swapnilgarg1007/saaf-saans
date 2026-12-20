@@ -13,10 +13,10 @@ export async function mockAsk(question) {
   await wait(700);
   const q = question.toLowerCase();
   if (q.includes("clean") || q.includes("best")) {
-    return "The cleanest hour is 3 PM to 4 PM, at about 41 µg/m³ of PM2.5. Anything between 1 PM and 5 PM is far better than the morning.";
+    return "The cleanest hour is 3 PM to 4 PM, at about 41 µg/m³ of PM2.5. Anything between 1 PM and 4 PM is far better than the morning.";
   }
   if (q.includes("papa") && /\b8\b/.test(q)) {
-    return "Better not. At 8 AM PM2.5 is forecast at about 93 µg/m³, which is Poor and above Papa's limit of 60. 3 PM is the better time, at about 41.";
+    return "Better not. At 8 AM PM2.5 is forecast at about 91 µg/m³, which is Poor and above Papa's limit of 60. 3 PM is the better time, at about 43.";
   }
   return "Mock mode only has answers for the two suggested questions. Connect the backend to ask anything.";
 }
@@ -29,13 +29,13 @@ export async function mockParse() {
 
 const MOCK_LINES = {
   hi: {
-    Papa: "नमस्ते! शनिवार की साफ़ साँस योजना। Papa, Morning walk सुबह 7 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 55 प्रतिशत साफ़ होगी। अपना ध्यान रखिए।",
-    Aarav: "नमस्ते! शनिवार की साफ़ साँस योजना। Aarav, Cricket practice सुबह साढ़े 6 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 52 प्रतिशत साफ़ होगी। अपना ध्यान रखिए।",
+    Papa: "नमस्ते! शनिवार की साफ़ साँस योजना। Papa, Morning walk सुबह 7 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 53 प्रतिशत साफ़ होगी। अपना ध्यान रखिए।",
+    Aarav: "नमस्ते! शनिवार की साफ़ साँस योजना। Aarav, Cricket practice सुबह साढ़े 6 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 50 प्रतिशत साफ़ होगी। अपना ध्यान रखिए।",
     Meera: "नमस्ते! शनिवार की साफ़ साँस योजना। Meera, Bike commute सुबह 9 बजे ही रखिए। इसे बदलने की ज़रूरत नहीं है। अपना ध्यान रखिए।",
   },
   en: {
-    Papa: "Hello! Here is the Saaf Saans plan for Saturday. Papa, please do your morning walk at 3 PM instead of 7 AM. The air will be about 55 percent cleaner. Take care.",
-    Aarav: "Hello! Here is the Saaf Saans plan for Saturday. Aarav, please do your cricket practice at 3 PM instead of 6:30 AM. The air will be about 52 percent cleaner. Take care.",
+    Papa: "Hello! Here is the Saaf Saans plan for Saturday. Papa, please do your morning walk at 3 PM instead of 7 AM. The air will be about 53 percent cleaner. Take care.",
+    Aarav: "Hello! Here is the Saaf Saans plan for Saturday. Aarav, please do your cricket practice at 3 PM instead of 6:30 AM. The air will be about 50 percent cleaner. Take care.",
     Meera: "Hello! Here is the Saaf Saans plan for Saturday. Meera, keep your bike commute at 9 AM. There's no need to move it. Take care.",
   },
 };

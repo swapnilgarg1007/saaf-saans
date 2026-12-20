@@ -21,15 +21,15 @@ The air changes a lot within one day. In the forecast issued on 18 December 2026
 ## What Saaf Saans does
 
 - **Shows the air right now.** The opening screen draws your city under its live PM2.5 forecast: the thicker the smog in the picture, the worse the air. Next to the forecast it shows what the nearest government monitor measured, for example *"Measured nearby: 142 at ITO (CPCB), 3.4 km away"*. One tap shows the cleanest hour ahead.
-- **Plans the family's day.** Add each outdoor plan and who's going. Saaf Saans moves each plan to the cleanest time that still fits, and explains why in one line, for example *"Move Papa's walk from 7 AM to 3 PM, when PM2.5 falls from about 91 to 41."*
+- **Plans the family's day.** Add each outdoor plan and who's going. Saaf Saans moves each plan to the cleanest time that still fits, and explains why in one line, for example *"Move Papa's walk from 7 AM to 3 PM, when PM2.5 falls from about 92 to 43."*
 - **Reads plain words, typed or spoken.** *"Papa has asthma and walks at 7. Aarav has cricket 6:30 till 8, then school from 8 to 2."* fills in the whole form for the family to check. Tap **Speak** to say it in English or Hindi: Amazon Transcribe writes it down live as you talk.
 - **Draws the day as one picture.** The smog is a curve across 24 hours, with a dashed line at the limit of the most sensitive person going out. Arrows show where each plan moved.
-- **Shows the smog avoided.** For example "200 → 94 µg/m³·h": the PM2.5 level times the hours outdoors, before and after the moves, with each person's percentage.
+- **Shows the smog avoided.** For example "205 → 101 µg/m³·h": the PM2.5 level times the hours outdoors, before and after the moves, with each person's percentage.
 - **Checks the forecast against real monitors.** The 45 km model is compared with the latest PM2.5 from a government station within 25 km (through OpenAQ). If the station reads higher, the next few hours are raised towards it. A lower reading never lowers the forecast, so one sensor can't make bad air look safe. The results page names the station.
-- **Works around real life.** School and office hours in a note are kept free. If no hour is safe, it suggests doing the activity indoors. A commute moves to the cleanest time it can (up to an hour either way), with an N95. Anyone going out when PM2.5 is above 90 is told to wear an N95, even if that's within their own limit.
+- **Works around real life.** School and office hours in a note are kept free. If no hour is within someone's limit, it says to do the activity indoors, and names the least bad time for a family that can't skip it (only when that is below 90 µg/m³). School hours in one note protect all of that child's plans. The ride home starts when work ends, so it's never pushed into worse air. A commute moves to the cleanest time it can (up to an hour either way), with an N95. Anyone going out when PM2.5 is above 90 is told to wear an N95, even if that's within their own limit.
 - **Speaks to the people at risk.** Amazon Polly reads each person's plan aloud in **Hindi** or English, with captions. One language switch sets every Play button.
 - **Your exact area.** Type a neighbourhood ("Dwarka", "Indirapuram") or use the phone's location, accurate to about 100 m. A **Where the numbers come from** box shows the spot used, the forecast model, and the government monitor it was checked against, with its distance, latest reading and a map link.
-- **Shares on WhatsApp.** Nothing is stored until you tap **Make a share link**; then a link that works for 7 days lets Papa open the plan on his own phone, and a copy stays on his phone for a weak connection. **Add to calendar** turns each new time into a reminder. A shared plan opens in **Hindi** (with a switch to English), and the voice comes first, with a **Play** button for each person.
+- **Shares on WhatsApp.** Nothing is stored until you tap **Make a share link**; then a link that works for 7 days lets Papa open the plan on his own phone, and a copy stays on his phone for a weak connection. **Add to calendar** turns each new time into a reminder. The sender adds their name, so Papa can tell whose plan is whose. A shared plan opens in **Hindi** (with a switch to English), and the voice comes first, with a **Play** button for each person.
 - **Answers follow-ups, in English or Hindi.** "Can Papa still go at 8?" or *"क्या आरव शाम 6 बजे खेल सकता है?"* is answered from the same forecast, with real numbers, in the language it was asked. It also answers "in the evening" or "tonight" from the rules, understands "now" and "noon", knows when a time has already passed or clashes with school, never contradicts the plan on a bad day, and sends questions about symptoms or medicines to a doctor.
 - **Easy to learn.** The **Help** button walks through each part of the page, on phones and computers.
 
@@ -39,11 +39,11 @@ The air changes a lot within one day. In the forecast issued on 18 December 2026
 
 ### Try it
 
-1. Open the [live app](https://main.d2lukrq7qaq2tq.amplifyapp.com).
+1. Open the [live app with the saved demo day](https://main.d2lukrq7qaq2tq.amplifyapp.com/?demo): one real Delhi forecast saved on 18 December 2026, with the same numbers as the video.
 2. Click **Try Meera's day**, then **Fill in the form**, then **Plan my day**.
-3. Press **Play for Papa** to hear it in Hindi, then **Make a share link** and **Send on WhatsApp**.
+3. Press **Play for Papa** to hear it in Hindi. Then type a name, tap **Make a share link** and **Send on WhatsApp**.
 
-Add [`?demo`](https://main.d2lukrq7qaq2tq.amplifyapp.com/?demo) to the address to use one real Delhi forecast saved on 18 December 2026, with the same numbers as the video.
+For today's air, open the [live app](https://main.d2lukrq7qaq2tq.amplifyapp.com) without `?demo`. On the worst days in Delhi no hour is clean enough for children, elders or anyone with asthma, so the plan says to stay indoors.
 
 ## How it works
 
@@ -63,7 +63,7 @@ flowchart LR
 ```
 
 1. **Read the forecast.** Hourly PM2.5 for the city from the Copernicus (CAMS) model, through Open-Meteo. If a station within 25 km has a reading from the last 3 hours that is higher than the model, the forecast is raised, by at most 1.8 times. The correction fades over about 6 hours, because this morning's reading says little about tomorrow afternoon.
-2. **Score every start time with fixed rules.** Each time gets its CPCB air-quality band, and a verdict of good, ok or unsafe using the limit of the most sensitive person going: 30 / 60 µg/m³ for children, elders and asthma or heart conditions, and 60 / 120 for healthy adults. **The bands are CPCB's; the personal limits are our own choice.** We set children and elders to 60 because CPCB's [AQI table](https://ies.gov.in/arthapedia/concept/national-air-quality-index) says the "Moderately Polluted" band (61–90) can cause breathing discomfort for children and older adults, as well as people with lung or heart disease. Busy times written in a note are kept free.
+2. **Score every start time with fixed rules.** Each time gets its CPCB air-quality band, and a verdict of good, ok or unsafe using the limit of the most sensitive person going: 30 / 60 µg/m³ for children, elders, pregnancy and asthma or heart conditions, and 60 / 120 for healthy adults. **The bands are CPCB's; the personal limits are our own choice.** We set children and elders to 60 because CPCB's [AQI table](https://ies.gov.in/arthapedia/concept/national-air-quality-index) says the "Moderately Polluted" band (61–90) can cause breathing discomfort for children and older adults, as well as people with lung or heart disease. PM2.5 between two hourly values is blended, so a start at 4:30 PM counts the smog already rising. Busy times written in a note are kept free.
 3. **Choose and explain.** A [Strands Agents](https://strandsagents.com) agent running Amazon Nova Lite picks one of the safe times for each plan, respects notes, and writes the reason.
 4. **Check.** Code verifies the agent's output before anyone sees it (see below).
 5. **Speak and share.** Polly turns a fixed-template script into speech. When the person taps Share, `/share` checks a signature made by `/plan` (so only real plans are saved) and DynamoDB keeps it for 7 days.
@@ -91,7 +91,7 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **Fixed rules first.** Every candidate time is scored by plain Python (`backend/src/rules.py`, `planner.py`) before the model sees it.
 - **The model only chooses.** It can pick the usual time or one of up to three scored times. Anything else is rejected.
 - **Every card says who chose.** Each plan is tagged "Chosen by Nova Lite" or "Chosen by rules". When the code rejects something the model wrote, it logs why (for example "says cleaner, but the new time isn't") as one JSON line in CloudWatch.
-- **Every number is checked.** Each PM2.5 value, percentage and clock time in a reason must come from the data, and a reason can't call a time cleaner unless its number is lower. Otherwise a rule-written reason replaces it.
+- **Every number is checked.** Each PM2.5 value, percentage and clock time in a reason must come from the data, and a reason can't call a time cleaner unless its number is lower, and a reason that names times must name the one on the card. Otherwise a rule-written reason replaces it.
 - **No unsafe advice.** The agent can't send anyone out at a time the rules call unsafe for the most sensitive person.
 - **Busy times are enforced twice.** Both the agent and the fixed rules read notes like "school 8 to 2". The code makes sure no activity starts during school or within 30 minutes of it ending.
 - **It still works without the AI.** If Bedrock is slow or unavailable, the app returns a rules-only plan instead of an error.
@@ -101,7 +101,7 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **No medical advice.** Questions about medicines, inhalers or symptoms ("Papa is coughing, can he walk at 3?"), in English or Hindi, get "ask a doctor" instead of an answer.
 - **The API refuses bad requests,** such as a time window that ends before it starts, a plan with nobody going, an impossible location, or fields of the wrong type. Malformed requests get a 400, never a crash, and voice text has the same length limits as the form.
 
-Each of these has a test. There are 139 backend tests in `backend/tests` and 22 frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 200 backend tests in `backend/tests` and 29 frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 
@@ -181,7 +181,7 @@ cd ..\frontend;  npm test;  npm run build
 ```
 backend/    Python Lambda: rules, planner, Strands agent, voice, sharing (SAM template, tests)
 frontend/   React + Vite app hosted on Amplify (tests in frontend/tests)
-docs/       Screenshots and notes for the team
+docs/       Screenshots
 ```
 
 ## Team Frostbyte

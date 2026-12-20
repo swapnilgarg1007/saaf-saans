@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from planner import avg_exposure, mask_tail, template_reason, to_hhmm, to_minutes, whole
+from planner import NEAR_TIE, avg_exposure, cleanest, if_must, mask_tail, note_window, template_reason, to_hhmm, to_minutes, trip_spans, whole
 from rules import MASK_ABOVE, NON_SWAPPABLE_KINDS, category, verdict
 
 MODEL_ID = os.environ.get("MODEL_ID", "amazon.nova-lite-v1:0")
@@ -168,6 +168,20 @@ def _parse_busy(busy) -> list[tuple[int, int]]:
 TRAVEL_BUFFER_MIN = 30
 
 
+def _agent_spans(p: dict, d) -> list[tuple[int, int]]:
+    """Busy times the agent read from the note, unless the rules know better."""
+    if not d or note_window(p.get("note")):
+        return []  # "free 3 to 5 pm", "only evenings": the model tends to list the free time as busy
+    spans = _parse_busy(d.busy)
+    if p["kind"] in NON_SWAPPABLE_KINDS and p.get("usual"):
+        spans = trip_spans(spans, to_minutes(p["usual"]["start"]), p["duration_min"])
+    return spans
+
+
+def _open(o: dict, p: dict, spans) -> bool:
+    return not _clashes(o["start"], p["duration_min"], spans)
+
+
 def _clashes(start: str, duration: int, spans: list[tuple[int, int]]) -> bool:
     s0 = to_minutes(start)
     s1 = s0 + duration
@@ -197,8 +211,9 @@ def _times_match(reason: str, p: dict, start: str, spans) -> bool:
         until_times |= _times_in(m.group(0)) or {int(x) * 60 for x in re.findall(r"\d{1,2}", m.group(0))[:1]}
     if not until_times <= ends | allowed:
         return False
-    rest = UNTIL_TIME.sub(" ", reason)
-    return _times_in(rest) <= allowed
+    said = _times_in(UNTIL_TIME.sub(" ", reason))
+    # A reason that names times must name the chosen one: "to 3 PM" (from the note) is wrong on a 2 PM card.
+    return said <= allowed and (not said or to_minutes(start) in said)
 
 
 def _reason_is_good(reason: str, p: dict) -> bool:
@@ -231,6 +246,7 @@ def _finalise(p: dict, status: str, start: str, reason: str, agent_used: bool) -
         "avg_pm2_5": chosen["avg_pm2_5"], "category": chosen["category"], "color": chosen["color"],
         "options": p["options"], "reason_source": "agent" if agent_used else "rules",
         "limit": p["limits"]["limit"],
+        **({"if_must": if_must(p)} if status == "indoor_swap" else {}),
         "mask_advised": status == "mask" or (status != "indoor_swap" and chosen["avg_pm2_5"] > MASK_ABOVE),
     }
 
@@ -258,7 +274,7 @@ def _false_cleanest(reason: str, p: dict, chosen: dict | None) -> bool:
     """True if the reason calls a time the cleanest when another allowed time is cleaner."""
     if not chosen or "cleanest" not in reason.lower():
         return False
-    return any(o["avg_pm2_5"] < chosen["avg_pm2_5"] for o in p.get("all_options", []) + p["options"])
+    return any(o["avg_pm2_5"] < chosen["avg_pm2_5"] - NEAR_TIE for o in p.get("all_options", []) + p["options"])
 
 
 def resolve_overlaps(planned: dict, final: list[dict]) -> list[dict]:
@@ -285,14 +301,18 @@ def resolve_overlaps(planned: dict, final: list[dict]) -> list[dict]:
             free = [o for o in p.get("all_options", p["options"]) if o["verdict"] != "unsafe"
                     and not hits(to_minutes(o["start"]), to_minutes(o["end"]), others)]
             if free:
-                best = min(free, key=lambda o: o["avg_pm2_5"])
+                best = cleanest(free)
                 status = "kept" if p.get("usual") and best["start"] == p["usual"]["start"] else "moved"
                 who = " and ".join("you" if n.lower() == "me" else n for n in f["people"])
                 reason = (f"{p['activity']} at {best['start']} for {who}, so it doesn't clash with "
-                          f"{other['activity'].lower()}: PM2.5 about {whole(best['avg_pm2_5'])} µg/m³.")
+                          f"{other['activity'].lower()}: PM2.5 about {whole(best['avg_pm2_5'])} µg/m³."
+                          + mask_tail(p, status, best["start"]))
                 f = _finalise(p, status, best["start"], reason, False)
             else:
                 f = {**f, "reason": f"{f['reason']} This overlaps with {other['activity'].lower()}, so only one of them fits."}
+            out[i] = f
+        elif other:  # both at the family's own usual times: say so, don't pick for them
+            f = {**f, "reason": f"{f['reason']} This overlaps with {other['activity'].lower()}, so only one of them fits."}
             out[i] = f
         placed.append(f)
     return out
@@ -306,7 +326,8 @@ def _status_is_consistent(p: dict, status: str, start: str) -> bool:
     if status == "moved":
         return start != usual_start
     if status == "mask":
-        return p["kind"] in NON_SWAPPABLE_KINDS and start in {usual_start, p["default"]["start"]}
+        # Only when the rules ask for a mask too, so the same day always gets the same status.
+        return p["default"]["status"] == "mask" and start in {usual_start, p["default"]["start"]}
     if p["kind"] in NON_SWAPPABLE_KINDS and p["default"]["status"] == "mask":
         return False  # a commute in air above the mask level always gets the mask advice
     return p["default"]["status"] == "indoor_swap"  # only when the rules found no safe time
@@ -348,14 +369,19 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
             valid_starts.add(p["usual"]["start"])
         default = p["default"]
         # Busy times: what the agent read from the note, plus what the fixed rules read.
-        spans = (_parse_busy(d.busy) if d else []) + [(to_minutes(a), to_minutes(z)) for a, z in p.get("busy", [])]
+        rule_spans = [(to_minutes(a), to_minutes(z)) for a, z in p.get("busy", [])]
+        spans = _agent_spans(p, d) + rule_spans
+        if spans and not any(_open(o, p, spans) for o in p.get("all_options", p["options"])) \
+                and any(_open(o, p, rule_spans) for o in p.get("all_options", p["options"])):
+            log_rejected(p["id"], "read the note as busy all day")
+            spans = rule_spans
         if spans and p.get("note"):
             # The code, not the agent, makes sure no activity lands in a busy period.
-            free = [o for o in p.get("all_options", p["options"]) if not _clashes(o["start"], p["duration_min"], spans) and o["verdict"] != "unsafe"]
+            free = [o for o in p.get("all_options", p["options"]) if _open(o, p, spans) and o["verdict"] != "unsafe"]
             if d and d.start in valid_starts and _clashes(d.start, p["duration_min"], spans):
                 log_rejected(p["id"], f"{d.start} clashes with the note", d.reason)
                 if free:
-                    best = min(free, key=lambda o: o["avg_pm2_5"])
+                    best = cleanest(free)
                     out.append(_finalise(p, "moved", best["start"], template_reason(p, "moved", best["start"], mention_note=True), False))
                 else:
                     out.append(_finalise(p, "indoor_swap", default["start"],

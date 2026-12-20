@@ -52,7 +52,7 @@ test("a plan needs people and a window it fits in", () => {
 });
 
 test("summary, options and questions come from the response", () => {
-  assert.equal(summarise(response.plans), "2 plans moved to cleaner air, up to 55% less PM2.5");
+  assert.equal(summarise(response.plans), "2 plans moved to cleaner air, up to 53% less PM2.5");
   assert.deepEqual(otherGoodTimes(response.plans[1]).map((o) => o.start), ["13:00"]);
   assert.deepEqual(suggestedQuestions(sample, response.plans), ["Can Papa still go at 8?", "What's the cleanest hour?"]);
   assert.deepEqual(categoryRuns(response.timeline).map((r) => r.span), [1, 3, 2, 2]);
@@ -75,7 +75,7 @@ test("before and after bars use the same categories as the backend", async () =>
   assert.equal(airCategory(91), "Poor");
   assert.equal(airColor(88), "amber");
   const walk = response.plans.find((p) => p.people.includes("Papa"));
-  assert.equal(dropPercent(walk), 55);
+  assert.equal(dropPercent(walk), 53);
   assert.equal(dropPercent({ ...walk, status: "kept" }), null);
 });
 
@@ -123,8 +123,8 @@ test("smog avoided adds up exposure (PM2.5 × hours) for moved plans", async () 
 test("the limit line uses the backend's limits and the most sensitive person going", () => {
   const python = readFileSync(new URL("../../backend/src/rules.py", import.meta.url), "utf8");
   for (const [type, limit] of Object.entries(LIMITS)) assert.match(python, new RegExp(`"${type}":.*"limit": ${limit}\\}`));
-  assert.deepEqual(strictestLimit(sample, response.plans), { name: "Papa's", limit: 60 });
-  assert.deepEqual(strictestLimit(sample, [response.plans[2]]), { name: "Meera's", limit: 120 });
+  assert.deepEqual(strictestLimit(sample, response.plans), { person: "Papa", name: "Papa's", limit: 60 });
+  assert.deepEqual(strictestLimit(sample, [response.plans[2]]), { person: "Meera", name: "Meera's", limit: 120 });
 });
 
 test("the smog curve stays within the forecast and the cleanest stretch is right", () => {
@@ -164,4 +164,21 @@ test("the Hindi headline names the plan's day, not today", async () => {
   const line = summaryHi([{ id: "a1", status: "moved" }], "2026-12-20");
   assert.match(line, /^रविवार की योजना/);
   assert.doesNotMatch(line, /आज/);
+});
+
+test("a commute that moved and needs a mask shows both times", async () => {
+  const { changedTime, dropPercent } = await import("../src/lib/summary.js");
+  const ride = { status: "mask", original_start: "09:00", suggested_start: "10:00", original_avg_pm2_5: 167, avg_pm2_5: 141 };
+  assert.equal(changedTime(ride), true);
+  assert.equal(dropPercent(ride), 16);
+  assert.equal(changedTime({ ...ride, suggested_start: "09:00" }), false);
+  assert.equal(changedTime({ ...ride, status: "indoor_swap" }), false);
+});
+
+test("both languages have the same interface text", async () => {
+  const { t } = await import("../src/lib/i18n.js");
+  assert.deepEqual(Object.keys(t("hi")).sort(), Object.keys(t("en")).sort());
+  const must = { start: "14:00", avg_pm2_5: 73.1, instead_of: 168.1, usual_start: "07:00" };
+  assert.equal(t("en").must(must), "2 PM is the least bad time: about 73 µg/m³ instead of 168 at 7 AM, still above the limit. Keep it short and wear an N95.");
+  assert.match(t("hi").must({ ...must, instead_of: null }), /दोपहर 2 बजे.*N95/);
 });

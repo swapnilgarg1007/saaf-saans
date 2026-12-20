@@ -112,7 +112,9 @@ def line_for(plan: dict, lang: str = "hi", day: str = "") -> str:
             return f"{who}, {act} {t_old} की जगह {t_new} कीजिए, और N95 मास्क ज़रूर पहनिए।"
         if status == "mask":
             return f"{who}, {act} {t_new} ही होगा, लेकिन N95 मास्क ज़रूर पहनिए।"
-        return f"{who}, आपके समय में बाहर की हवा सुरक्षित नहीं रहेगी। {act} घर के अंदर कीजिए।"
+        line = f"{who}, आपके समय में बाहर की हवा सुरक्षित नहीं रहेगी। {act} घर के अंदर कीजिए।"
+        must = _if_must(plan)
+        return line + (f" अगर जाना बहुत ज़रूरी हो, तो {time_hi(must)} जाइए, थोड़ी देर के लिए, और N95 मास्क पहनकर।" if must else "")
     t_new, t_old = time_en(new), time_en(old)
     if status == "moved":
         when = f"on {day}, " if day else ""
@@ -130,7 +132,15 @@ def line_for(plan: dict, lang: str = "hi", day: str = "") -> str:
         return f"{who}, please do your {act.lower()} at {t_new} instead of {t_old}, and wear an N95 mask."
     if status == "mask":
         return f"{who}, your {act.lower()} stays at {t_new}, but please wear an N95 mask."
-    return f"{who}, the air outside won't be safe for you during your usual hours. Please do your {act.lower()} indoors."
+    line = f"{who}, the air outside won't be safe for you during your usual hours. Please do your {act.lower()} indoors."
+    must = _if_must(plan)
+    return line + (f" If you really must go out, go at {time_en(must)}, keep it short, and wear an N95 mask." if must else "")
+
+
+def _if_must(plan: dict) -> str | None:
+    must = plan.get("if_must")
+    start = must.get("start") if isinstance(must, dict) else None
+    return start if isinstance(start, str) and TIME_RE.match(start) else None
 
 
 def validate(plans) -> str | None:

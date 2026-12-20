@@ -94,10 +94,10 @@ export async function getShared(id) {
 }
 
 /** Save a plan the person chose to share. Returns the share id. */
-export async function sharePlan(request, result) {
+export async function sharePlan(request, result, sender = "") {
   if (IS_MOCK) return "demo";
   const { share_token: token, ...plain } = result;
-  const { share_id } = await post("/share", { request, result: plain, token });
+  const { share_id } = await post("/share", { request, result: plain, token, ...(sender ? { sender } : {}) });
   return share_id;
 }
 

@@ -6,7 +6,7 @@ A Python 3.12 Lambda behind an API Gateway HTTP API, deployed with the SAM CLI.
 - `forecast.py`: Open-Meteo (CAMS) forecast, plus a saved real Delhi forecast for demo replay.
 - `planner.py`: scores every start time and picks up to 3 candidate times per plan.
 - `agent.py`: a Strands agent on Amazon Nova Lite (Bedrock). It chooses among the candidates and writes one-line reasons. Every choice and number it writes is checked, and the code falls back to the rules if anything is wrong.
-- `handler.py`: the Lambda routes: `POST /plan`, `POST /ask`, `POST /parse`, `POST /speak`, `POST /listen`, `GET /station`, `GET /shared/{id}` and `GET /warm`.
+- `handler.py`: the Lambda routes: `POST /plan`, `POST /ask`, `POST /parse`, `POST /speak`, `POST /listen`, `POST /share`, `GET /station`, `GET /shared/{id}` and `GET /warm`.
 - `text_parser.py`: plain words to people and plans (Nova Lite), with every field checked.
 - `voice.py`: the Hindi or English voice briefing. Fixed templates write the script, and Amazon Polly speaks it.
 
@@ -18,7 +18,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt pytest
 
-python -m pytest -q tests            # 10 offline tests
+python -m pytest -q tests            # 200 offline tests
 python run_local.py --no-agent       # rules only, saved forecast: no AWS or internet needed
 python run_local.py --live --no-agent
 ```
@@ -76,14 +76,14 @@ The response looks like this:
   "timeline": [{"start": "12:00", "end": "15:00", "pm2_5": 49.1, "category": "Satisfactory", "color": "green"}],
   "plans": [{"id": "a2", "activity": "Morning walk", "people": ["Papa"],
              "original_start": "07:00", "suggested_start": "15:00", "suggested_end": "15:45",
-             "status": "moved", "reason": "...", "original_avg_pm2_5": 90.8, "avg_pm2_5": 40.7, "category": "Satisfactory",
+             "status": "moved", "reason": "...", "original_avg_pm2_5": 91.7, "avg_pm2_5": 42.8, "category": "Satisfactory",
              "color": "green", "options": [...], "reason_source": "agent", "limit": 60,
              "mask_advised": false, "line_hi": "Papa, Morning walk सुबह 7 बजे की जगह दोपहर 3 बजे कीजिए। ..."}],
   "source": "...", "disclaimer": "...", "agent_used": true
 }
 ```
 
-The `status` field is one of `kept`, `moved`, `indoor_swap` or `mask`. `reason_source` is `agent` when Nova Lite chose the time and wrote the reason, `rules` otherwise. `mask_advised` is true whenever PM2.5 at the chosen time is above 90. `line_hi` is the plan in Hindi, from the same fixed templates as the voice.
+The `status` field is one of `kept`, `moved`, `indoor_swap` or `mask`. When `status` is `indoor_swap`, `if_must` is the least bad time (`{"start", "end", "avg_pm2_5", "instead_of", "usual_start"}`), or `null` when even that is above 90. `reason_source` is `agent` when Nova Lite chose the time and wrote the reason, `rules` otherwise. `mask_advised` is true whenever PM2.5 at the chosen time is above 90. `line_hi` is the plan in Hindi, from the same fixed templates as the voice.
 
 If the live forecast can't be fetched, `/plan` and `/ask` return HTTP 503 with `"code": "forecast_unavailable"`. The saved Delhi day is used only with `"replay": true`.
 
@@ -95,7 +95,9 @@ When the code rejects something Nova Lite wrote, it prints one JSON line to Clou
 
 `POST /speak` takes `{"plans": <plans from the /plan response>, "person": "Papa", "lang": "hi"}`. `person` is optional (leave it out for the whole family), and `lang` is `hi` or `en`. It returns `{"text": "...", "audio_base64": "<mp3>", "content_type": "audio/mpeg", "voice": "Kajal (neural)"}`. If Polly is unavailable, `audio_base64` is `null` and `text` is still there to show.
 
-`POST /plan` also returns `share_id` when the plan was saved. `GET /shared/{share_id}` returns `{"request": ..., "result": ..., "expires_at": <unix time>}` for 7 days, then HTTP 404 with an `error`. The app opens these as `?plan=<share_id>`.
+`POST /plan` saves nothing. It returns a `share_token`, a signature of the plan.
+
+`POST /share` takes `{"request": ..., "result": <the /plan response without share_token>, "token": <share_token>, "sender": "Meera"}`, saves the plan for 7 days and returns `{"share_id": "..."}`. `sender` is optional: it replaces "Me" in the saved copy. `GET /shared/{share_id}` returns `{"request": ..., "result": ..., "expires_at": <unix time>}` for 7 days, then HTTP 404 with an `error`. The app opens these as `?plan=<share_id>`.
 
 `POST /listen` returns `{"url": "wss://...", "sample_rate": 16000, "max_seconds": 60}`: a signed Amazon Transcribe streaming URL, valid for 2 minutes, that recognises Indian English or Hindi. The browser streams the microphone to it directly.
 
@@ -103,7 +105,7 @@ When the code rejects something Nova Lite wrote, it prints one JSON line to Clou
 
 `GET /warm` loads the heavy libraries and returns `{"warm": true}`. An EventBridge schedule sends `{"warm": true}` to the function every 5 minutes, and the page calls `/warm` when it opens.
 
-Notes are read twice: the agent extracts busy times, and `planner.note_busy` reads common patterns like "school 8 to 2", "School 8 AM to 2", "7:30am-1:30", "school until 2 PM", "tuition 5 to 7 PM" or "office 9:30-6" with fixed rules. No plan starts during a busy time or less than 30 minutes after it ends, even when the agent is unavailable.
+Notes are read twice: the agent extracts busy times, and `planner.note_busy` reads common patterns like "school 8 to 2", "School 8 AM to 2", "7:30am-1:30", "school until 2 PM", "tuition 5 to 7 PM" or "office 9:30-6" with fixed rules. No plan starts during a busy time or less than 30 minutes after it ends, even when the agent is unavailable. Busy times also apply to the same person's other plans, and a trip home may start as soon as they end. "Free 3 to 5 pm", "after 5pm only", "before 9 am" and "only evenings" narrow the window instead.
 
 Try them locally:
 

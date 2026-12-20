@@ -1,6 +1,19 @@
 import { IS_MOCK } from "../api.js";
 import { formatTime } from "../lib/time.js";
 import { stationNote } from "../lib/station.js";
+import { ChevronIcon } from "./icons.jsx";
+
+const HI = {
+  title: "ये अंक कहाँ से आए", spot: "आपकी जगह", forecast: "पूर्वानुमान", checked: "किससे मिलाया", map: "नक्शा",
+  model: "CAMS वायु गुणवत्ता मॉडल (Copernicus, Open-Meteo से)। इसका हर खाना लगभग 45 किमी चौड़ा है, इसलिए यह आपके पूरे इलाके की हवा बताता है।",
+  replay: "इस डेमो दिन में सिर्फ़ सहेजा हुआ पूर्वानुमान इस्तेमाल हुआ है।",
+  none: "25 किमी के अंदर किसी सरकारी मॉनिटर की ताज़ा रीडिंग नहीं मिली, इसलिए सिर्फ़ पूर्वानुमान इस्तेमाल हुआ है।",
+};
+const EN = { title: "Where the numbers come from", spot: "Your spot", forecast: "Forecast", checked: "Checked against", map: "map",
+  model: "CAMS air-quality model (Copernicus, via Open-Meteo). It covers squares about 45 km wide, so it gives the air for your wider area.",
+  replay: "This saved demo day uses the forecast alone, as it was saved.",
+  none: "There was no recent reading to use from a government monitor within 25 km, so the forecast is used on its own.",
+};
 
 const mapLink = (lat, lon) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=13/${lat}/${lon}`;
 const fmt = (n) => Number(n).toFixed(3);
@@ -10,15 +23,16 @@ const fmt = (n) => Number(n).toFixed(3);
  * the forecast is checked against. station: a reading, null for none, undefined while loading.
  * In results, `checked` is the station info the plan actually used.
  */
-export default function DataSource({ location, station, checked = false, replay = false }) {
+export default function DataSource({ location, station, checked = false, replay = false, ui = "en" }) {
   if (!location) return null;
+  const tx = ui === "hi" ? HI : EN;
   const who = station && (station.provider && !station.name.includes(station.provider) ? `${station.name} (${station.provider})` : station.name);
   let ground;
-  if (replay) ground = <p>This saved demo day uses the forecast alone, as it was saved.</p>;
+  if (replay) ground = <p>{tx.replay}</p>;
   else if (IS_MOCK) ground = <p>With the live app, the nearest government monitor (from OpenAQ) shows here.</p>;
   else if (station === undefined) ground = <p>Looking for the nearest government monitor…</p>;
   else if (!station)
-    ground = <p>No government monitor within 25 km has reported in the last 3 hours, so the forecast is used on its own.</p>;
+    ground = <p>{tx.none}</p>;
   else
     ground = (
       <>
@@ -28,7 +42,7 @@ export default function DataSource({ location, station, checked = false, replay 
             <>
               {" · "}
               <a href={mapLink(station.lat, station.lon)} target="_blank" rel="noopener noreferrer">
-                map
+                {tx.map}
               </a>
             </>
           )}
@@ -45,31 +59,33 @@ export default function DataSource({ location, station, checked = false, replay 
     );
 
   return (
-    <section className="data-source" aria-label="Where the air numbers come from">
-      <h3>Where the numbers come from</h3>
+    <details className="data-source">
+      <summary>
+        {tx.title} <ChevronIcon />
+      </summary>
       <dl>
         <div>
-          <dt>Your spot</dt>
+          <dt>{tx.spot}</dt>
           <dd>
             <p>
               <b>{location.name}</b> · {fmt(location.lat)}, {fmt(location.lon)} ·{" "}
               <a href={mapLink(location.lat, location.lon)} target="_blank" rel="noopener noreferrer">
-                map
+                {tx.map}
               </a>
             </p>
           </dd>
         </div>
         <div>
-          <dt>Forecast</dt>
+          <dt>{tx.forecast}</dt>
           <dd>
-            <p>CAMS air-quality model (Copernicus, via Open-Meteo). It covers squares about 45 km wide, so it gives the air for your wider area.</p>
+            <p>{tx.model}</p>
           </dd>
         </div>
         <div>
-          <dt>Checked against</dt>
+          <dt>{tx.checked}</dt>
           <dd>{ground}</dd>
         </div>
       </dl>
-    </section>
+    </details>
   );
 }
