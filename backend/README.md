@@ -6,7 +6,7 @@ A Python 3.12 Lambda behind an API Gateway HTTP API, deployed with the SAM CLI.
 - `forecast.py`: Open-Meteo (CAMS) forecast, plus a saved real Delhi forecast for demo replay.
 - `planner.py`: scores every start time and picks up to 3 candidate times per plan.
 - `agent.py`: a Strands agent on Amazon Nova Pro (Bedrock). It chooses among the candidates and writes one-line reasons. Every choice and number it writes is checked, and the code falls back to the rules if anything is wrong.
-- `handler.py`: the Lambda routes: `POST /plan`, `POST /ask`, `POST /parse`, `POST /speak`, `POST /listen`, `POST /share`, `GET /station`, `GET /shared/{id}` and `GET /warm`.
+- `handler.py`: the Lambda routes: `POST /plan`, `POST /ask`, `POST /parse`, `POST /speak`, `POST /listen`, `POST /share`, `POST /route`, `GET /station`, `GET /shared/{id}` and `GET /warm`.
 - `bedrock.py`: the Bedrock model settings: one call per answer, one quick retry, and a 14-second limit before the rules take over.
 - `text_parser.py`: plain words to people and plans (Nova Pro), with every field checked.
 - `voice.py`: the Hindi or English voice briefing. Fixed templates write the script, and Amazon Polly speaks it.
@@ -19,7 +19,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt pytest
 
-python -m pytest -q tests            # 275 offline tests
+python -m pytest -q tests            # 302 offline tests
 python run_local.py --no-agent       # rules only, saved forecast: no AWS or internet needed
 python run_local.py --live --no-agent
 ```
@@ -101,6 +101,8 @@ When the code rejects something Nova Pro wrote, it prints one JSON line to Cloud
 `POST /share` takes `{"request": ..., "result": <the /plan response without share_token>, "token": <share_token>, "sender": "Meera"}`, saves the plan for 7 days and returns `{"share_id": "..."}`. `sender` is optional: it replaces "Me" in the saved copy. `GET /shared/{share_id}` returns `{"request": ..., "result": ..., "expires_at": <unix time>}` for 7 days, then HTTP 404 with an `error`. The app opens these as `?plan=<share_id>`.
 
 `POST /listen` returns `{"url": "wss://...", "sample_rate": 16000, "max_seconds": 60}`: a signed Amazon Transcribe streaming URL, valid for 2 minutes, that recognises Indian English or Hindi. The browser streams the microphone to it directly.
+
+`POST /route` takes `{"lat": 28.61, "lon": 77.21, "mode": "walk" | "jog", "minutes": 45, "slow": true}` and returns `{"routes": [{"name", "park", "line", "distance_m", "minutes", "main_road_pct"}], "style": <map style URL>}`: up to three loops, best first, from Amazon Location Service. The location is not stored or logged.
 
 `GET /station?lat=28.61&lon=77.21` returns `{"station": {"name", "provider", "distance_km", "pm2_5", "measured_at", "measured_local"}}` for the nearest government monitor with a PM2.5 reading from the last 3 hours (through OpenAQ), or `{"station": null}`. It needs the `OpenAQKey` deploy parameter.
 

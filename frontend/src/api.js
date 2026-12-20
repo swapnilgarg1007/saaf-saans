@@ -31,7 +31,7 @@ async function post(path, body) {
     }
     throw new ApiError("Can't reach the planner. Check your internet connection and try again.");
   }
-  if (response.status === 400 && data?.error) throw new ApiError(data.error);
+  if ([400, 404].includes(response.status) && data?.error) throw new ApiError(data.error);
   if (response.status === 503 && data?.code === "forecast_unavailable") throw new ApiError(data.error);
   if (response.status === 429) throw new ApiError("Too many requests right now. Wait a minute and try again.");
   if (!response.ok || !data) throw new ApiError("The planner had a problem and didn't finish.", { retryWithoutAgent: true });
@@ -150,4 +150,21 @@ export async function ask(request, plans, question) {
   if (IS_MOCK) return (await import("./mock/index.js")).mockAsk(question);
   const { answer } = await post("/ask", { request, plans, question });
   return answer;
+}
+
+/** Loops near a place: { routes, style }. `style` is the Amazon Location map for the browser. */
+export async function findRoutes({ lat, lon, mode, minutes, slow }) {
+  if (IS_MOCK) {
+    const [{ sampleRoutes }, { lineLength }] = await Promise.all([import("./mock/route.js"), import("./lib/track.js")]);
+    return sampleRoutes({ mode, minutes, slow }, lineLength);
+  }
+  let found;
+  try {
+    found = await post("/route", { lat, lon, mode, minutes, slow });
+  } catch (e) {
+    if (e.retryWithoutAgent) throw new ApiError("Routes aren't available right now. Please try again in a minute.");
+    throw e;
+  }
+  if (!found.style) throw new ApiError("The map isn't set up yet.");
+  return found;
 }

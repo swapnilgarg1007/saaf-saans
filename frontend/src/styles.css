@@ -211,7 +211,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .slot-moved { animation: move 1.1s cubic-bezier(0.5, 0, 0.15, 1) 0.5s backwards; }
 @keyframes move { from { left: var(--from); } }
 .lane-time { position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 1.02rem; line-height: 1; }
-s.lane-time { color: var(--slate); }
+s.lane-time, .lane-time s { color: var(--slate); font-weight: 400; }
 .lane-time-new { animation: appear 0.3s ease-out 1.5s backwards; }
 @keyframes appear { from { opacity: 0; } }
 .lane-track > .arrow { min-width: 0; border-radius: 0; animation: draw 1.1s cubic-bezier(0.5, 0, 0.15, 1) 0.5s backwards; }
@@ -652,3 +652,58 @@ a.button-main:hover { background: var(--ink); }
   .avoided-how { display: none; } /* the chart, cards and details below say it too */
 }
 @media (max-width: 360px) { .brand { gap: 0.6rem; } .brand h1 { font-size: 1.45rem; white-space: nowrap; } }
+
+/* Walking map: shown when the plan has a walk or a jog */
+.route { margin-top: 1rem; padding: 1.2rem 1.35rem; background: var(--clear); border-radius: 14px; display: grid; gap: 1rem; }
+.route > h3 { margin-bottom: -0.7rem; }
+.route-ask { display: grid; gap: 0.5rem; }
+.route-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem 1rem; margin-top: 0.3rem; }
+.route-found { background: var(--night); color: #fff; border-radius: 12px; overflow: hidden; }
+.route-map { position: relative; height: clamp(320px, 54vh, 560px); background: #f3f1ee; color: var(--ink); }
+.route-map .route-canvas { position: absolute; inset: 0; width: 100%; height: 100%; font: inherit; }
+.route-centre { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); min-height: 44px; padding: 0.2rem 1.1rem; border: 0; border-radius: 22px; font-weight: 650; color: var(--ink); background: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / 0.3); white-space: nowrap; cursor: pointer; }
+.route .maplibregl-ctrl-group button { width: 40px; height: 40px; }
+.pin-start { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 5px solid var(--ink); }
+.pin-km { display: grid; place-items: center; min-width: 24px; height: 24px; padding: 2px 5px 0; border-radius: 12px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 750; line-height: 1; box-shadow: 0 0 0 2px #fff; }
+.route-wait { display: grid; place-items: center; font-weight: 600; }
+.route-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1rem 2.2rem; padding: 1.1rem 1.35rem; }
+.route-bar h3 { font-size: 1.2rem; line-height: 1.2; }
+.route-stats { display: flex; gap: 1.8rem; margin: 0; }
+.route-stats > div { display: grid; }
+.route-stats dd { margin: 0; font-size: 1.8rem; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.route-stats dt { order: 1; margin-top: 0.25rem; font-size: 0.9rem; color: var(--mist); white-space: nowrap; }
+.route-go { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.route-go:empty { display: none; }
+.route-go .button-main { background: #fff; color: var(--night); }
+.route-go .button-main:not(:disabled):hover { background: var(--mist); }
+.route-go .button-quiet { background: transparent; border-color: #fff; color: #fff; }
+.route-go .button-quiet:not(:disabled):hover { background: rgb(255 255 255 / 0.14); }
+.route-go :focus-visible { outline-color: #fff; }
+.me-dot { z-index: 2; width: 20px; height: 20px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 1px 5px rgb(0 0 0 / 0.4); }
+.me-dot::before { content: ""; position: absolute; inset: -16px; border-radius: 50%; background: rgb(26 115 232 / 0.22); animation: near 2.4s ease-out infinite; }
+@keyframes near { from { transform: scale(0.6); } 60% { transform: scale(1); opacity: 1; } to { transform: scale(1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .me-dot::before { animation: none; } }
+@media (max-width: 760px) {
+  .route { padding: 1rem; }
+  .route-bar { grid-template-columns: minmax(0, 1fr); padding: 1.1rem; }
+  .route-stats { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1rem; }
+  .route-go { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .route-go > button { min-height: 52px; }
+  .route-picks .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; text-align: center; }
+  .route-picks .segmented span { padding-inline: 0.3rem; }
+  .route-picks .button-main { width: 100%; min-height: 52px; }
+}
+/* On a phone, the map fills the screen once you start */
+@media (max-width: 760px), (max-height: 520px) {
+  .route-found.route-moving { position: fixed; z-index: 60; inset: 0; border-radius: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+  .route-moving .route-map { height: auto; min-height: 0; }
+  .route-moving .route-bar { padding-bottom: calc(1.1rem + env(safe-area-inset-bottom)); }
+  .route-moving .route-stats dd { font-size: clamp(1.8rem, 10vw, 3rem); }
+  .walking, .walking body { overflow: hidden; overscroll-behavior: none; }
+}
+@media (max-height: 520px) and (min-width: 561px) {
+  .route-found.route-moving { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 260px; }
+  .route-moving .route-bar { grid-template-columns: minmax(0, 1fr); align-content: center; }
+  .route-moving .route-stats { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; }
+  .route-moving .route-stats dd { font-size: 1.6rem; }
+}

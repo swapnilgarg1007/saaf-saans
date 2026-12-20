@@ -490,6 +490,22 @@ def handle_station(query: dict) -> dict:
     return _response(200, {"station": reading})
 
 
+def handle_route(body) -> dict:
+    """A loop to walk or jog near the person, on an Amazon Location map. The location is not stored."""
+    import routes
+    err = routes.validate(body)
+    if err:
+        return _response(400, {"error": err})
+    try:
+        found = routes.suggest(float(body["lat"]), float(body["lon"]), body["mode"], int(body["minutes"]), body.get("slow") is True)
+        return _response(200, {"routes": found, "style": routes.map_style()})
+    except routes.NoRoute:
+        return _response(404, {"error": "No walking route found near you. Try a different length."})
+    except Exception as e:
+        print(f"route failed: {type(e).__name__}")
+        return _response(503, {"error": "Routes aren't available right now. Please try again in a minute."})
+
+
 def lambda_handler(event, context):
     try:
         return _route(event)
@@ -533,6 +549,8 @@ def _route(event):
         return handle_listen(body)
     if path.endswith("/plan"):
         return handle_plan(body)
+    if path.endswith("/route"):
+        return handle_route(body)
     if path.endswith("/share"):
         return handle_share(body)
     return _response(404, {"error": "Not found"})

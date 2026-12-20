@@ -25,7 +25,8 @@ PARSE_SYSTEM_PROMPT = """You turn a family's description of their day into struc
 an app that moves outdoor activities to cleaner-air times. Indian families write or speak in English,
 Hinglish or Hindi (sometimes in Devanagari script, from voice input). Whatever the input language, write
 names in Latin letters (पापा -> Papa, आरव -> Aarav), activities as short English nouns ("Morning walk",
-"Cycling", "Scooter ride home", "Temple visit"), and
+"Cricket practice", "Temple visit") that keep the family's own vehicle and destination (a bike to office
+stays a bike to office; never swap the vehicle, and never turn "to office" into "home"), and
 notes in English.
 
 People: one entry per person who has an outdoor activity. Use the name or relation the text uses
@@ -42,10 +43,13 @@ type is one of:
 Plans: one entry per OUTDOOR activity (walk, run, cricket, football, cycling, commute, yoga in the park,
 playing outside). Skip indoor things (school, office work, tuition) as plans, but put them in the
 note of the plan of the person they affect, for example note "School from 8 AM to 2 PM".
-A trip to or from school or office is a commute plan of its own ("walks home at 2" starts at 14:00).
+A trip to or from school or office is a commute plan of its own ("walks home at 2" starts at 14:00),
+but only when the text mentions the trip: "school from 8 to 2" is a note, not a trip.
 If the text describes no outdoor activity, return empty lists.
 - usual_start: 24-hour HH:MM. "7" or "7 baje" in the morning means 07:00; "evening 5" means 17:00;
-  football or play at "4" or "4 baje" means 16:00 unless the text says morning.
+  football or play at "4" or "4 baje" means 16:00 unless the text says morning. A time that ends
+  before school, college or office in the same sentence is morning: "cricket 6:30 till 8, then school
+  from 8" starts at 06:30.
 - duration_min: from the text ("6:30 till 8" is 90). If not given: walk 45, run 40, sport 90,
   commute 40, other 60.
 - kind: "sport", "exercise", "commute" or "other".
@@ -192,6 +196,77 @@ def _guessed_evening(start: str, text: str) -> bool:
     return bool(re.search(clock, text)) and not re.search(rf"{clock}[^,;।]{{0,25}}?p\.?\s?m\b", text, re.I)
 
 
+_BUSY_START = re.compile(r"\b(?:school|college|office|class(?:es)?|work|duty)\b[^.;।]{0,12}?\b(?:from|at|starts? at|begins? at)\s*(\d{1,2})(?:[:.](\d\d))?(?!\s*(?:p\.?m|pm))", re.I)
+
+
+def _before_school(start: str, duration: int | None, text: str) -> str | None:
+    """"Cricket from 6:30 till 8, then school from 8" came back as 18:30. If an evening start (5 to 9 PM)
+    fits in the morning right before school or office starting in that same sentence, return the morning time."""
+    if not text or not start:
+        return None
+    s = to_minutes(start)
+    if not 17 * 60 <= s < 21 * 60:
+        return None
+    am = s - 12 * 60
+    h, m = divmod(am, 60)
+    clock = rf"(?<![\d:.]){h}(?:[:.]{m:02d})" if m else rf"(?<![\d:.]){h}(?![\d:.]\d)"
+    for sentence in re.split(r"(?<=[.!?।])\s+|\n", text):
+        said = re.search(clock, sentence)
+        if not said or re.search(rf"{clock}\s*p\.?\s?m\b", sentence, re.I) or _EVENING.search(sentence):
+            continue
+        for busy in _BUSY_START.finditer(sentence):
+            t = int(busy.group(1)) * 60 + int(busy.group(2) or 0)
+            # Said before the busy time, and ends right as it starts ("6:30 till 8, then school from 8").
+            if said.start() < busy.start() and 6 * 60 <= t <= 11 * 60 and am < t and t - 30 <= am + (duration or 0) <= t + 30:
+                return to_hhmm(am)
+    return None
+
+
+def _then_school(start: str, text: str) -> bool:
+    """"cricket from 6:30 till 8, then school" is a morning, though the model may read it as 6:30 PM."""
+    h, m = divmod(to_minutes(start) - 12 * 60, 60)
+    clock = rf"(?<![\d:.]){h}(?:[:.]{m:02d})" if m else rf"(?<![\d:.]){h}(?![\d:.]\d)"
+    return bool(re.search(rf"{clock}(?:[^.;।\n]|\.(?=\d)){{0,40}}?\b(?:(?:then|phir|fir)\b[^.;।\n\d]{{0,20}}?|before (?:\w+ )?)\b(?:school|college|office|work)\b", text, re.I))
+
+
+_VEHICLES = r"scooty|scooter|motorbike|bike|bicycle|cycle|car|cab|bus|metro|auto|rickshaw|train"
+
+
+_HOME = re.compile(r"\b(?:home|house|ghar|back|from (?:the |my )?(?:office|work|school|college)|leav\w* (?:the |my )?(?:office|work|school|college)|return\w*|wapas|vapas)\b|घर|वापस", re.I)
+_TRAVELS = re.compile(r"\b(?:go|goes|going|walk\w*|rid(?:e|es|ing)|driv\w*|cycl\w*|bik\w*|scoot\w*|bus|van|auto|rickshaw|metro|car|drop\w*|pick\w*|commut\w*|travel\w*|leav\w*|reach\w*|home|ghar|ja\w*|chhod\w*|lene)\b", re.I)
+
+
+def _invented_school_trip(plan: "ParsedPlan", text: str) -> bool:
+    """A school commute when the family only gave school hours."""
+    if plan.kind != "commute" or not re.search(r"\bschool\b", plan.activity, re.I):
+        return False
+    said = [c for c in _split(text) if re.search(r"\bschool\b", c, re.I)]
+    return bool(said) and not any(_TRAVELS.search(c) for c in said)
+
+
+_WHEELS = re.compile(r"scoot|activa|bik|cycl|motor|[\u0900-\u097F]", re.I)
+
+
+def _own_words(activity: str, text: str) -> str:
+    """Nova once turned "I ride my bike to office" into "Scooter ride home". Keep the vehicle and the
+    destination the family wrote."""
+    if not text:
+        return activity
+    said = {v.lower() for v in re.findall(rf"\b({_VEHICLES})\b", text, re.I)}
+    for v in re.findall(rf"\b({_VEHICLES})\b", activity, re.I):
+        if v.lower() not in said and len(said) == 1:
+            activity = re.sub(rf"\b{v}\b", next(iter(said)), activity, flags=re.I)
+    if not said and not _WHEELS.search(text):  # "I ride to office" names no vehicle, so the plan doesn't either
+        activity = re.sub(r"\b(?:scooter|scooty|bike|bicycle|cycle|motorbike) (?=ride\b)", "", activity, flags=re.I)
+    if re.search(r"\bhome\b", activity, re.I) and not _HOME.search(text):
+        # The place in the sentence about the trip ("I ride my bike to office"), not school two sentences back.
+        trip = next((c for c in re.split(r"(?<=[.!?।])\s+|\n", text) if re.search(rf"\b(?:{_VEHICLES}|ride|rides|drive|drives|walks? to|commute)\b", c, re.I)), text)
+        place = re.search(r"\bto (?:the )?(office|work|school|college)\b", trip, re.I) or re.search(r"\b(office|work|school|college)\b", trip, re.I)
+        if place:
+            activity = re.sub(r"\b(?:back )?home\b", f"to {place.group(1).lower()}", activity, flags=re.I)
+    return activity
+
+
 def to_request(day: ParsedDay, text: str = "") -> tuple[list[dict], list[dict], list[str]]:
     """Validate the model's output and build people and plans for /plan. Returns warnings too.
 
@@ -228,6 +303,14 @@ def to_request(day: ParsedDay, text: str = "") -> tuple[list[dict], list[dict], 
         if plan.kind != "commute" and re.fullmatch(r"(?:the |in the |goes? to (?:the )?)?(?:gym|gym workout|gym session)", plan.activity.strip(), re.I):
             warnings.append("Skipped the gym: it's indoors, so the smog plan doesn't change it.")
             continue
+        if text and _invented_school_trip(plan, text):
+            continue
+        plan.activity = _own_words(plan.activity, text)
+        morning = _before_school(start, plan.duration_min if isinstance(plan.duration_min, int) else None, text)
+        if not morning and start and _guessed_evening(start, text) and _then_school(start, text):
+            morning = to_hhmm(to_minutes(start) - 12 * 60)  # "cricket at 6:30 before school", with no school time given
+        if morning:
+            start, plan.earliest, plan.latest = morning, None, None
         was, start = start, _settle_time(start, plan.activity, text) if start else start
         if start and start != was:
             warnings.append(f"Took {_title(plan.activity)} as {_ampm(start)}. Change it below if you meant the morning.")

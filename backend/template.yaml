@@ -22,6 +22,11 @@ Parameters:
     Default: "*"
     Description: Comma-separated frontend URLs allowed to call the API, e.g. your Amplify URL and http://localhost:5173.
 
+  SiteUrl:
+    Type: String
+    Default: https://main.d2lukrq7qaq2tq.amplifyapp.com
+    Description: Your site, with no slash at the end. The map key works only there and on localhost.
+
 Globals:
   Function:
     Runtime: python3.12
@@ -51,6 +56,17 @@ Resources:
       TimeToLiveSpecification:  # plans hold names and health tags: delete after 7 days
         AttributeName: expires_at
         Enabled: true
+
+  MapKey:  # the browser draws the walking map with this key. It can only read map tiles.
+    Type: AWS::Location::APIKey
+    Properties:
+      KeyName: !Sub "${AWS::StackName}-map"
+      NoExpiry: true
+      ForceDelete: true
+      Restrictions:
+        AllowActions: ["geo-maps:GetTile"]
+        AllowResources: [!Sub "arn:${AWS::Partition}:geo-maps:${AWS::Region}::provider/default"]
+        AllowReferers: [!Sub "${SiteUrl}/*", "http://localhost:5173/*"]
 
   ShareSecret:  # signs plans so /share saves only what /plan made
     Type: AWS::SecretsManager::Secret
@@ -86,6 +102,7 @@ Resources:
           TABLE_NAME: !Ref PlansTable
           ALLOWED_ORIGIN: !Join [",", !Ref AllowedOrigin]
           OPENAQ_API_KEY: !Ref OpenAQKey
+          MAP_KEY_NAME: !Ref MapKey
           SHARE_SECRET: !Sub "{{resolve:secretsmanager:${ShareSecret}:SecretString}}"
       Policies:
         - DynamoDBWritePolicy:
@@ -93,6 +110,15 @@ Resources:
         - DynamoDBReadPolicy:  # share links read the saved plan back
             TableName: !Ref PlansTable
         - Statement:
+            - Effect: Allow
+              Action: ["geo-places:SearchNearby"]
+              Resource: !Sub "arn:${AWS::Partition}:geo-places:${AWS::Region}::provider/default"
+            - Effect: Allow
+              Action: ["geo-routes:CalculateRoutes"]
+              Resource: !Sub "arn:${AWS::Partition}:geo-routes:${AWS::Region}::provider/default"
+            - Effect: Allow
+              Action: ["geo:DescribeKey"]
+              Resource: !GetAtt MapKey.KeyArn
             - Effect: Allow
               Action:
                 - bedrock:InvokeModel
@@ -155,6 +181,12 @@ Resources:
             ApiId: !Ref SaafSaansApi
             Path: /station
             Method: GET
+        Route:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /route
+            Method: POST
         Warm:
           Type: HttpApi
           Properties:

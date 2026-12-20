@@ -30,6 +30,7 @@ The air changes a lot within one day. In the forecast issued on 18 December 2026
 - **Speaks to the people at risk.** Amazon Polly reads each person's plan aloud in **Hindi** or English, with captions. One language switch sets every Play button.
 - **Your exact area.** Type a neighbourhood ("Dwarka", "Indirapuram") or use the phone's location, accurate to about 100 m. A **Where the numbers come from** box shows the spot used, the forecast model, and the government monitor it was checked against, with its distance, latest reading and a map link.
 - **Shares on WhatsApp.** Nothing is stored until you tap **Make a share link**; then a link that works for 7 days lets Papa open the plan on his own phone, and a copy stays on his phone for a weak connection. **Add to calendar** turns each new time into a reminder. The sender adds their name, so Papa can tell whose plan is whose. A shared plan opens in **Hindi** (with a switch to English), and the voice comes first, with a **Play** button for each person.
+- **Finds the route.** When the plan has a walk or a jog, a map suggests a loop of the right length from where you are, through a nearby park if there is one and off main roads where it can. Tap **Start** and a blue dot follows you, with distance, time and pace. It never claims one street has cleaner air than another, and it offers no route when the plan says to stay indoors.
 - **Answers follow-ups, in English or Hindi.** "Can Papa still go at 8?" or *"क्या आरव शाम 6 बजे खेल सकता है?"* is answered from the same forecast, with real numbers, in the language it was asked. It also answers "in the evening" or "tonight" from the rules, understands "now" and "noon", knows when a time has already passed or clashes with school, never contradicts the plan on a bad day, and sends questions about symptoms or medicines to a doctor.
 - **Easy to learn.** The **Help** button walks through each part of the page, on phones and computers.
 
@@ -49,7 +50,7 @@ For today's air, open the [live app](https://main.d2lukrq7qaq2tq.amplifyapp.com)
 
 ```mermaid
 flowchart LR
-  B["Family's browser<br/>React on AWS Amplify"] -->|"/plan /parse /speak /ask /listen<br/>/share /station /shared/{id}"| G["Amazon API Gateway<br/>HTTP API, rate-limited"]
+  B["Family's browser<br/>React on AWS Amplify"] -->|"/plan /parse /speak /ask /listen<br/>/share /station /route /shared/{id}"| G["Amazon API Gateway<br/>HTTP API, rate-limited"]
   B <-->|"microphone audio, live words<br/>(signed WebSocket from /listen)"| T["Amazon Transcribe<br/>streaming, en-IN / hi-IN"]
   G --> L["AWS Lambda<br/>Python 3.12"]
   L -->|"hourly PM2.5"| O[("Open-Meteo<br/>CAMS forecast")]
@@ -57,6 +58,7 @@ flowchart LR
   L --> R["Fixed rules<br/>CPCB bands, busy times"]
   R -->|"up to 3 safe times per plan"| A["Strands agent<br/>Amazon Nova Pro on Bedrock"]
   A -->|"choice and reason"| C{"Code checks every<br/>time and number"}
+  L -->|"parks and walking loops"| M["Amazon Location Service"]
   L -->|"Hindi or English speech"| P["Amazon Polly"]
   L <-->|"share links, 7-day expiry"| D[("Amazon DynamoDB")]
   E["Amazon EventBridge<br/>every 5 minutes"] -->|"keep warm"| L
@@ -76,6 +78,7 @@ flowchart LR
 | **Strands Agents** (AWS open source) | The agent framework: structured output for plans and a `check_time` tool for follow-up questions |
 | **Amazon Polly** | Hindi and English voice briefings (Kajal neural voice, Aditi as fallback) |
 | **Amazon Transcribe** (streaming) | Voice input in Indian English or Hindi: the browser streams the microphone over a short-lived WebSocket URL signed by the Lambda, and words appear as you speak |
+| **Amazon Location Service** | Finds parks nearby, traces walking and jogging loops, and draws the map |
 | **AWS Secrets Manager** | Holds the key that signs plans, so `/share` saves only plans the planner made |
 | **AWS Lambda** | Runs the whole backend: forecast, rules, agent, voice, sharing |
 | **Amazon API Gateway** (HTTP API) | Public API with CORS and rate limits that slow down Bedrock spending |
@@ -101,12 +104,13 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **No medical advice.** Questions about medicines, inhalers or symptoms ("Papa is coughing, can he walk at 3?"), in English or Hindi, get "ask a doctor" instead of an answer.
 - **The API refuses bad requests,** such as a time window that ends before it starts, a plan with nobody going, an impossible location, or fields of the wrong type. Malformed requests get a 400, never a crash, and voice text has the same length limits as the form.
 
-Each of these has a test. There are 275 backend tests in `backend/tests` and 29 frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 302 backend tests in `backend/tests` and 36 frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 
 - No accounts and no login. Names can be nicknames.
 - Plans, names and health tags are stored **only when the person taps Make a share link**, and **DynamoDB deletes them after 7 days**.
+- The walking map uses your location to find a route. We don't store or log it.
 - The API is rate-limited (5 requests per second, bursts of 10). That slows Bedrock spending down but doesn't cap it.
 - At demo scale it costs a few cents a day.
 

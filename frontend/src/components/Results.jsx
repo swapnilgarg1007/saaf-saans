@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { IS_MOCK } from "../api.js";
 import { smogAvoided, summarise } from "../lib/summary.js";
 import { summaryHi, t } from "../lib/i18n.js";
+import { walkFor } from "../lib/walks.js";
 import AskChat from "./AskChat.jsx";
 import LanguagePick from "./LanguagePick.jsx";
 import PlanCard from "./PlanCard.jsx";
 import DataSource from "./DataSource.jsx";
+import RouteFinder from "./RouteFinder.jsx";
 import ShareBar from "./ShareBar.jsx";
 import Timeline from "./Timeline.jsx";
 import VoiceButton from "./VoiceButton.jsx";
@@ -40,6 +42,7 @@ export default function Results({ request, result, onEdit, onShared, shared = fa
   const names = Object.fromEntries(request.plans.map((p) => [p.id, p.activity]));
   const byAgent = Boolean(result.agent_used) || result.plans.some((p) => p.reason_source === "agent" || p.decision_source === "agent");
   const avoided = smogAvoided(result.plans);
+  const walk = shared ? null : walkFor(request, result);
 
   const cards = (
     <section aria-label="Your plans" className="plans-section">
@@ -117,6 +120,7 @@ export default function Results({ request, result, onEdit, onShared, shared = fa
         )}
         {!shared && (result.share_token || result.share_id) && <ShareBar request={request} result={result} onShared={onShared} />}
       </div>
+      {walk && <RouteFinder walk={walk} place={result.location} />}
       <div className="results-body">
         {cards}
         <AskChat request={request} plans={result.plans} ui={ui} />

@@ -22,11 +22,15 @@ function Lane({ plan, tx }) {
     ? tx.laneIndoors
     : plan.status === "kept" ? tx.laneKept(plan.suggested_start) : plan.status === "mask" ? tx.laneMask(plan.suggested_start) : tx.time(plan.suggested_start);
   // Time labels sit on the outer side of each end, so the arrow between them stays clear.
-  const side = (minutes, outerRight) => (outerRight && minutes + length < DAY - 270 ? "right" : outerRight ? "left" : minutes > 230 ? "left" : "none");
+  // "9 AM, with an N95" needs more room than "9 AM".
+  const room = moved ? 240 : 540;
+  const side = (minutes, outerRight) => (outerRight && minutes + length <= DAY - room ? "right" : outerRight ? "left" : minutes > 230 ? "left" : "none");
   const oldSide = original === null ? "none" : side(original, !later);
   const newSide = moved ? side(start, later) : side(start, true);
   // Too close to midnight for a label outside: it goes inside, and the arrow stops short of it.
   const crowded = moved && (later ? newSide : oldSide) === "left";
+  // An evening plan has no room on its right for "Indoors instead", so both go on its left.
+  const inwards = indoors && original !== null && original + length > DAY - room;
   const tag = (minutes, where) => (where === "left" ? { right: `calc(${pct(DAY - minutes)} + 10px)` } : { left: `calc(${pct(minutes + length)} + 10px)` });
 
   return (
@@ -42,7 +46,7 @@ function Lane({ plan, tx }) {
         {(moved || indoors) && original !== null && (
           <>
             <span className="ghost" style={{ left: pct(original), width: pct(length) }} />
-            {(indoors || oldSide !== "none") && (
+            {!inwards && (indoors || oldSide !== "none") && (
               <s className="lane-time" style={tag(original, indoors ? "left" : oldSide)}>
                 {tx.time(plan.original_start)}
               </s>
@@ -51,7 +55,8 @@ function Lane({ plan, tx }) {
         )}
         {moved && to - from >= 60 && <span className={`arrow ${later ? "" : "arrow-back"}`} style={{ left: pct(from), width: `calc(${pct(to - from)} - ${crowded ? 68 : 0}px)` }} />}
         {indoors ? (
-          <b className="lane-time" style={original === null ? { left: 0 } : tag(original, "right")}>
+          <b className="lane-time" style={original === null ? { left: 0 } : tag(original, inwards ? "left" : "right")}>
+            {inwards && <><s>{tx.time(plan.original_start)}</s> </>}
             {now}
           </b>
         ) : (
