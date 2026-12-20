@@ -41,6 +41,11 @@ Do not give one person two activities at the same time. Otherwise prefer the cle
 Never choose a candidate whose verdict is "unsafe" for an outdoor activity; use indoor_swap instead.
 A person called "Me" is the one using the app: write "your" and "you", never "Me's".
 
+For "indoor_swap", the reason must name the person, say to do it indoors, and compare the cleanest
+outdoor PM2.5 with their limit. If "least_bad_if_must" is given, you may add that its start is the least bad
+time if they really must go out, with an N95. For "mask", the reason must name the person, give the start
+time and the PM2.5 there, and say to wear an N95.
+
 Also fill "busy" with every busy period the note mentions, in 24-hour HH:MM (for "tuition 5 to 7 PM"
 write 17:00-19:00). Leave it empty when there is no note.
 
@@ -96,6 +101,7 @@ def _agent_view(planned: dict) -> list[dict]:
             "busy_times_from_note": p.get("busy", []),
             "candidates": [{**o, "pct_cleaner_than_usual": _pct(p.get("usual"), o)} for o in p["options"]],
             "rule_default": p["default"],
+            "least_bad_if_must": if_must(p),
         })
     return view
 
@@ -119,7 +125,8 @@ def clean_text(text: str) -> str:
 def _allowed_numbers(p: dict) -> set[str]:
     nums = {"2", "5", "2.5", "95", "1", "0", "30"}  # PM2.5, N95, "one", 30-minute buffer
     nums.update(re.findall(r"\d+", p.get("note") or ""))  # times the family wrote in the note
-    for o in [p.get("usual")] + p["options"]:
+    must = if_must(p) if p.get("all_options") else None
+    for o in [p.get("usual"), must] + p["options"]:
         if not o:
             continue
         nums.update({str(round(o["avg_pm2_5"])), str(whole(o["avg_pm2_5"]))})
@@ -231,7 +238,7 @@ def _reason_is_grounded(reason: str, p: dict) -> bool:
     return all(n in allowed or n.split(".")[0] in allowed for n in found) and len(reason) < 260
 
 
-def _finalise(p: dict, status: str, start: str, reason: str, agent_used: bool) -> dict:
+def _finalise(p: dict, status: str, start: str, reason: str, agent_used: bool, decided: bool = False) -> dict:
     opts = {o["start"]: o for o in p.get("all_options", []) + p["options"]}
     if p.get("usual"):
         opts.setdefault(p["usual"]["start"], p["usual"])
@@ -245,6 +252,8 @@ def _finalise(p: dict, status: str, start: str, reason: str, agent_used: bool) -
         "original_avg_pm2_5": p["usual"]["avg_pm2_5"] if p.get("usual") else None,
         "avg_pm2_5": chosen["avg_pm2_5"], "category": chosen["category"], "color": chosen["color"],
         "options": p["options"], "reason_source": "agent" if agent_used else "rules",
+        # Nova Lite's choice was accepted, even when its wording was replaced by the template.
+        "decision_source": "agent" if (agent_used or decided) else "rules",
         "limit": p["limits"]["limit"],
         **({"if_must": if_must(p)} if status == "indoor_swap" else {}),
         "mask_advised": status == "mask" or (status != "indoor_swap" and chosen["avg_pm2_5"] > MASK_ABOVE),
@@ -339,6 +348,27 @@ def log_rejected(plan_id: str, why: str, text: str = "") -> None:
                      ensure_ascii=False))
 
 
+INDOOR_WORDS = re.compile(r"\b(indoors?|inside|at home)\b", re.I)
+MASK_WORDS = re.compile(r"\b(n95|mask)\b", re.I)
+
+
+def _indoor_reason_problem(reason: str, p: dict) -> str | None:
+    """An indoor reason must say indoors, and may only mention the usual time or the least-bad time."""
+    if not INDOOR_WORDS.search(reason):
+        return "indoor reason doesn't say indoors"
+    allowed = set(_times_in(p.get("note") or ""))
+    if p.get("usual"):
+        allowed.add(to_minutes(p["usual"]["start"]))
+    must = if_must(p)
+    if must:
+        allowed.add(to_minutes(must["start"]))
+    if not _times_in(reason) <= allowed:
+        return "time not in the plan"
+    if must is None and re.search(r"\bif (?:he|she|they|you) (?:really )?must\b", reason, re.I):
+        return "suggests going out when no time is good enough"
+    return None
+
+
 _CLEANER_CLAIM = re.compile(r"\b(clean(?:er|est)|drops?|falls?|lower|less|better|improv\w*)\b|%", re.I)
 
 
@@ -404,22 +434,26 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
             continue
         reason, from_agent = _drop_half_claim(clean_text(d.reason)), True
         usual = p.get("usual")
-        why = ("mask or indoor plans use fixed wording" if status in ("mask", "indoor_swap")
+        why = (_indoor_reason_problem(reason, p) if status == "indoor_swap"
+               else "mask reason doesn't mention the N95" if status == "mask" and not MASK_WORDS.search(reason)
                else "calls a time cleanest when another is cleaner" if _false_cleanest(reason, p, chosen)
                else "says cleaner, but the new time isn't" if (status == "moved" and usual and chosen
                                                                 and chosen["avg_pm2_5"] >= usual["avg_pm2_5"]
                                                                 and _CLEANER_CLAIM.search(reason))
                else "number not in the forecast" if not _reason_is_grounded(reason, p)
                else "too vague (no name, number or under 10 words)" if not _reason_is_good(reason, p)
-               else "time not in the plan" if not _times_match(reason, p, d.start, spans)
+               else "time not in the plan" if status != "indoor_swap" and not _times_match(reason, p, d.start, spans)
                else None)
+        if not why and status in ("mask", "indoor_swap") and not _reason_is_grounded(reason, p):
+            why = "number not in the forecast"
+        if not why and status in ("mask", "indoor_swap") and not _reason_is_good(reason, p):
+            why = "too vague (no name, number or under 10 words)"
         if why:
-            if status not in ("mask", "indoor_swap"):
-                log_rejected(p["id"], why, reason)
+            log_rejected(p["id"], why, reason)
             reason, from_agent = template_reason(p, status, d.start), False
         elif chosen and "n95" not in reason.lower() and mask_tail(p, status, d.start):
             reason += mask_tail(p, status, d.start)
-        out.append(_finalise(p, status, d.start, reason, from_agent))
+        out.append(_finalise(p, status, d.start, reason, from_agent, decided=True))
     return resolve_overlaps(planned, out), True
 
 

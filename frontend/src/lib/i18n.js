@@ -23,6 +23,7 @@ const STRINGS = {
     time: formatTime,
     chosenAgent: "Chosen by Nova Lite",
     chosenRules: "Chosen by rules",
+    chosenAgentChecked: "Chosen by Nova Lite · reason from the rules",
     hear: "Hear the plan",
     hearNote: "For family members who'd rather listen than read. Spoken by Amazon Polly.",
     playFor: (name) => `Play for ${name === "Me" ? "me" : name}`,
@@ -58,10 +59,12 @@ const STRINGS = {
       }`,
     verdict: { good: "within the ideal level", ok: "within the limit", unsafe: "above the limit" },
     picked: "(picked)",
-    cardsNote: (agent) =>
+    cardsNote: (agent, demo) =>
       agent
-        ? 'Fixed rules scored the air. On cards marked "Chosen by Nova Lite", Amazon Nova Lite chose between the safe times and wrote the reason; the rest were chosen and written by the rules.'
-        : "Fixed rules scored the air, chose these times and wrote the reasons.",
+        ? "Fixed rules scored the air and listed the safe choices. Amazon Nova Lite on Bedrock picked from them and wrote each reason; code checked every time and number, and used the rules' wording where a reason didn't pass."
+        : demo
+          ? "Fixed rules scored the air, chose these times and wrote the reasons."
+          : "Fixed rules scored the air, chose these times and wrote the reasons (Amazon Nova Lite wasn't reached this time).",
     avoidedHead: (pct) => `${pct}% less PM2.5 breathed outdoors`,
     avoidedLine: smogAvoidedLine,
     avoidedHow: "Exposure is the PM2.5 level times the hours spent outside, before and after the moves.",
@@ -85,6 +88,7 @@ const STRINGS = {
     time: timeHi,
     chosenAgent: "Nova Lite ने चुना",
     chosenRules: "नियमों ने चुना",
+    chosenAgentChecked: "Nova Lite ने चुना · कारण नियमों से",
     hear: "योजना सुनिए",
     hearNote: "पढ़ने की जगह सुनना हो तो। आवाज़ Amazon Polly की है।",
     playFor: (name) => (name === "Me" ? "मेरे लिए सुनिए" : `${name} के लिए सुनिए`),
@@ -122,7 +126,7 @@ const STRINGS = {
     picked: "(चुना गया)",
     cardsNote: (agent) =>
       agent
-        ? "हवा की जाँच तय नियमों ने की। जिन पर \"Nova Lite ने चुना\" लिखा है, उनका समय Amazon Nova Lite ने सुरक्षित समयों में से चुना; बाकी नियमों ने चुने।"
+        ? "हवा की जाँच तय नियमों ने की और सुरक्षित विकल्प दिए। Amazon Nova Lite ने उनमें से चुना और कारण लिखा; हर समय और आँकड़े की जाँच कोड ने की।"
         : "हवा की जाँच और समय का चुनाव, दोनों तय नियमों ने किए।",
     avoidedHead: (pct) => `बाहर साँस में ${pct}% कम PM2.5`,
     avoidedLine: (s) => `${s.people.map((x) => `${x.name.toLowerCase() === "me" ? "आप" : x.name}: ${x.pct}% कम`).join(", ")}।`,

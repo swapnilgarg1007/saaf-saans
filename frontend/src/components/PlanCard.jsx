@@ -43,7 +43,7 @@ function WhySafe({ plan, tx }) {
         {tx.whyTitle} <ChevronIcon />
       </summary>
       <p className="note">
-        {tx.whyIntro(plan.people, plan.limit, plan.reason_source === "agent", plan.status === "kept")}
+        {tx.whyIntro(plan.people, plan.limit, plan.decision_source === "agent" || plan.reason_source === "agent", plan.status === "kept")}
       </p>
       <ul>
         {options.map((o) => (
@@ -83,8 +83,8 @@ export default function PlanCard({ plan, activity, plans, lang, date, ui = "en",
         </h3>
         <span className={`status status-${plan.status}`}>{tx.status[plan.status]}</span>
       </div>
-      <p className={`chosen-by chosen-${plan.reason_source === "agent" ? "agent" : "rules"}`}>
-        {plan.reason_source === "agent" ? tx.chosenAgent : tx.chosenRules}
+      <p className={`chosen-by chosen-${plan.decision_source === "agent" || plan.reason_source === "agent" ? "agent" : "rules"}`}>
+        {plan.reason_source === "agent" ? tx.chosenAgent : plan.decision_source === "agent" ? tx.chosenAgentChecked : tx.chosenRules}
       </p>
       <p className="times">
         {(moved || indoors) && plan.original_start && (

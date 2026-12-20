@@ -9,7 +9,6 @@ export default function Footer({ result }) {
         <a href="https://atmosphere.copernicus.eu/">Copernicus Atmosphere Monitoring Service (CAMS)</a>. Station readings:{" "}
         <a href="https://openaq.org/">OpenAQ</a>, from CPCB and other government monitors.
       </p>
-      {result && <p>Source: {result.source}</p>}
     </footer>
   );
 }

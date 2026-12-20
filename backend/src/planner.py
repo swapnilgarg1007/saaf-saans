@@ -7,6 +7,9 @@ choice. It can never pick a time or a number that isn't in this output.
 import math
 import re
 
+# Move a commute only if the new time is at least this much cleaner (25%).
+COMMUTE_MIN_GAIN = 0.25
+
 from rules import COMMUTE_MASK_ABOVE, IF_MUST_BELOW, MASK_ABOVE, NON_SWAPPABLE_KINDS, PERSON_TYPES, category, strictest, verdict
 
 DEFAULT_EARLIEST = "05:00"
@@ -366,6 +369,12 @@ def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_befor
         choice = usual_opt if status == "mask" and keep_usual else best
     else:
         status, choice = "moved", best
+    # A commute is tied to office or school: shifting it is a real cost, so only do it for a real gain.
+    if (plan.get("kind") in NON_SWAPPABLE_KINDS and usual_opt and not usual_passed and choice is not usual_opt
+            and usual_opt["avg_pm2_5"] > 0
+            and (usual_opt["avg_pm2_5"] - choice["avg_pm2_5"]) / usual_opt["avg_pm2_5"] < COMMUTE_MIN_GAIN):
+        choice = usual_opt
+        status = "mask" if usual_opt["verdict"] == "unsafe" else "kept"
     if plan.get("kind") in NON_SWAPPABLE_KINDS and choice["avg_pm2_5"] > MASK_ABOVE:
         status = "mask"  # a trip in "Poor" air or worse: go, but with an N95
 
@@ -494,7 +503,8 @@ def _template_reason(p: dict, status: str, start: str) -> str:
         if verdict(chosen["avg_pm2_5"], p["limits"]) == "unsafe":
             return f"The air around {start} is above the safe level (about {pm} µg/m³) and this trip can't move much. Wear an N95 mask for {p['activity'].lower()}."
         return f"PM2.5 is about {pm} µg/m³ at {start} and this trip can't move much. Wear an N95 mask for {p['activity'].lower()}."
-    return (f"No outdoor time in this plan's window is within {who} limit of {p['limits']['limit']}: even the cleanest is about "
+    gone = (f"{usual['start']} has already passed. " if usual and p.get("usual_time_gone") else "")
+    return (f"{gone}No outdoor time in this plan's window is within {who} limit of {p['limits']['limit']}: even the cleanest is about "
             f"{whole(chosen['avg_pm2_5'])} µg/m³. Do {p['activity'].lower()} indoors instead.")
 
 

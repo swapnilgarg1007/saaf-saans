@@ -98,6 +98,7 @@
         }
       ],
       "reason_source": "rules",
+      "decision_source": "rules",
       "limit": 60,
       "mask_advised": false,
       "line_hi": "Aarav, Cricket practice सुबह साढ़े 6 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 50 प्रतिशत साफ़ होगी।"
@@ -144,6 +145,7 @@
         }
       ],
       "reason_source": "rules",
+      "decision_source": "rules",
       "limit": 60,
       "mask_advised": false,
       "line_hi": "Papa, Morning walk सुबह 7 बजे की जगह दोपहर 3 बजे कीजिए। तब हवा लगभग 53 प्रतिशत साफ़ होगी।"
@@ -174,6 +176,7 @@
         }
       ],
       "reason_source": "rules",
+      "decision_source": "rules",
       "limit": 120,
       "mask_advised": false,
       "line_hi": "Meera, Bike commute सुबह 9 बजे ही रखिए। इसे बदलने की ज़रूरत नहीं है।"

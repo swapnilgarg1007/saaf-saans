@@ -28,7 +28,8 @@ export default function Results({ request, result, onEdit, onShared, shared = fa
 
   // The shared page usually goes to Papa or Dadi, so it opens in Hindi. One switch sets the page and the voice.
   const [ui, setUi] = useState(shared ? "hi" : "en");
-  const [voiceLang, setVoiceLang] = useState("hi");
+  // English by default on your own plan; Hindi is one tap away. Shared plans keep Hindi first for elders.
+  const [voiceLang, setVoiceLang] = useState("en");
   const lang = shared ? ui : voiceLang;
   const setLang = shared ? setUi : setVoiceLang;
   const tx = t(ui);
@@ -37,7 +38,7 @@ export default function Results({ request, result, onEdit, onShared, shared = fa
   // On a shared plan, each person can play their own part straight from the top of the page.
   const people = [...new Set(scored.flatMap((p) => p.people || []))];
   const names = Object.fromEntries(request.plans.map((p) => [p.id, p.activity]));
-  const byAgent = result.plans.some((p) => p.reason_source === "agent");
+  const byAgent = Boolean(result.agent_used) || result.plans.some((p) => p.reason_source === "agent" || p.decision_source === "agent");
   const avoided = smogAvoided(result.plans);
 
   const cards = (
@@ -48,7 +49,7 @@ export default function Results({ request, result, onEdit, onShared, shared = fa
         ))}
       </ul>
       <p className="note">
-        {tx.cardsNote(byAgent)}
+        {tx.cardsNote(byAgent, IS_MOCK || Boolean(request.replay) || Boolean(request.no_agent))}
       </p>
     </section>
   );

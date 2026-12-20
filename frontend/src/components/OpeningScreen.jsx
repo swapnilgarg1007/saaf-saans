@@ -182,7 +182,7 @@ export default function OpeningScreen({ header, location, replay, onPick, childr
                 <button type="button" className="reading-best" onClick={toggle}>
                   {showAhead
                     ? replay ? "Back to 7 AM" : "Back to now"
-                    : `Cleanest ahead: ${formatTime(toHHMM(best.minutes % 1440))}${best.tomorrow ? " tomorrow" : ""}, ${Math.round(best.pm)}`}
+                    : `Cleanest hour ahead: ${formatTime(toHHMM(best.minutes % 1440))}${best.tomorrow ? " tomorrow" : ""}, ${Math.round(best.pm)}`}
                 </button>
               ) : (
                 <p className="reading-none">No cleaner hour in the next day</p>
