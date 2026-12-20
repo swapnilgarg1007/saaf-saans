@@ -63,6 +63,7 @@ flowchart LR
   L -->|"Hindi or English speech"| P["Amazon Polly"]
   L <-->|"share links, 7-day expiry"| D[("Amazon DynamoDB")]
   E["Amazon EventBridge<br/>every 5 minutes"] -->|"keep warm"| L
+  E2["Amazon EventBridge<br/>5:30 AM daily"] --> M["AWS Lambda<br/>morning email"] -->|"each family's plan"| N["Amazon SNS<br/>email"]
 ```
 
 1. **Read the forecast.** Hourly PM2.5 for the city from the Copernicus (CAMS) model, through Open-Meteo. If a station within 25 km has a reading from the last 3 hours that is higher than the model, the forecast is raised, by at most 1.8 times. The correction fades over about 6 hours, because this morning's reading says little about tomorrow afternoon.
@@ -83,8 +84,9 @@ flowchart LR
 | **AWS Secrets Manager** | Holds the key that signs plans, so `/share` saves only plans the planner made |
 | **AWS Lambda** | Runs the whole backend: forecast, rules, agent, voice, sharing |
 | **Amazon API Gateway** (HTTP API) | Public API with CORS and rate limits that slow down Bedrock spending |
-| **Amazon DynamoDB** | Stores a plan only when the person shares it, deleted automatically after 7 days (TTL) |
-| **Amazon EventBridge** | Warms the Lambda every 5 minutes, so the first request is fast |
+| **Amazon DynamoDB** | Stores a plan only when the person shares it, deleted automatically after 7 days, and a family only while its morning email is on, for up to 60 (TTL) |
+| **Amazon EventBridge** | Sends the morning emails at 5:30 AM, and warms the Lambda every 5 minutes so the first request is fast |
+| **Amazon SNS** | The family's morning email, with its own confirm and unsubscribe links. One topic, filtered so each message reaches one inbox |
 | **AWS Amplify Hosting** | Builds and hosts the React app from GitHub on every push |
 | **AWS SAM** (AWS open source) | Infrastructure as code: `backend/template.yaml` |
 
@@ -105,12 +107,13 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **No medical advice.** Questions about medicines, inhalers or symptoms ("Papa is coughing, can he walk at 3?"), in English or Hindi, get "ask a doctor" instead of an answer.
 - **The API refuses bad requests,** such as a time window that ends before it starts, a plan with nobody going, an impossible location, or fields of the wrong type. Malformed requests get a 400, never a crash, and voice text has the same length limits as the form.
 
-Each of these has a test. There are 312 backend tests in `backend/tests` and 37 frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 319 backend tests in `backend/tests` and 38 frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 
 - No accounts and no login. Names can be nicknames.
 - Plans, names and health tags are stored **only when the person taps Make a share link**, and **DynamoDB deletes them after 7 days**.
+- If you turn on the morning email, the plans and email addresses are kept until you stop it, or for 60 days. The email lists names, plans and times, not health conditions. Its link opens a shared plan, which does show health types.
 - The walking map uses your location to find a route. We don't store or log it.
 - The API is rate-limited (5 requests per second, bursts of 10). That slows Bedrock spending down but doesn't cap it.
 - At demo scale it costs a few cents a day.

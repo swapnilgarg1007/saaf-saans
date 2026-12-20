@@ -68,6 +68,11 @@ Resources:
         AllowResources: [!Sub "arn:${AWS::Partition}:geo-maps:${AWS::Region}::provider/default"]
         AllowReferers: [!Sub "${SiteUrl}/*", "http://localhost:5173/*"]
 
+  MorningTopic:  # the family's morning email. Each person confirms first, and each message goes to one inbox
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Saaf Saans
+
   ShareSecret:  # signs plans so /share saves only what /plan made
     Type: AWS::SecretsManager::Secret
     Properties:
@@ -103,13 +108,19 @@ Resources:
           ALLOWED_ORIGIN: !Join [",", !Ref AllowedOrigin]
           OPENAQ_API_KEY: !Ref OpenAQKey
           MAP_KEY_NAME: !Ref MapKey
+          MORNING_TOPIC: !Ref MorningTopic
+          SITE_URL: !Ref SiteUrl
           SHARE_SECRET: !Sub "{{resolve:secretsmanager:${ShareSecret}:SecretString}}"
       Policies:
-        - DynamoDBWritePolicy:
-            TableName: !Ref PlansTable
-        - DynamoDBReadPolicy:  # share links read the saved plan back
+        - DynamoDBCrudPolicy:  # shared plans, and families who get the morning email
             TableName: !Ref PlansTable
         - Statement:
+            - Effect: Allow
+              Action: ["sns:Subscribe", "sns:Publish"]
+              Resource: !Ref MorningTopic
+            - Effect: Allow
+              Action: ["sns:Unsubscribe", "sns:GetSubscriptionAttributes"]
+              Resource: "*"
             - Effect: Allow
               Action: ["geo-places:SearchNearby"]
               Resource: !Sub "arn:${AWS::Partition}:geo-places:${AWS::Region}::provider/default"
@@ -187,6 +198,30 @@ Resources:
             ApiId: !Ref SaafSaansApi
             Path: /route
             Method: POST
+        Family:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /family
+            Method: POST
+        FamilySend:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /family/send
+            Method: POST
+        FamilyStatus:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /family/status
+            Method: POST
+        FamilyStop:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SaafSaansApi
+            Path: /family/stop
+            Method: POST
         Warm:
           Type: HttpApi
           Properties:
@@ -199,6 +234,35 @@ Resources:
             Schedule: rate(5 minutes)
             Input: '{"warm": true}'
             Description: Keeps the Saaf Saans planner warm so the first request is fast
+
+  MorningFunction:  # the same code with longer to run, once a day
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: handler.lambda_handler
+      Layers:
+        - !Ref DepsLayer
+      Description: Emails each family its plans for the day
+      Timeout: 600
+      Environment:
+        Variables:
+          USE_AGENT: "false"
+          TABLE_NAME: !Ref PlansTable
+          OPENAQ_API_KEY: !Ref OpenAQKey
+          MORNING_TOPIC: !Ref MorningTopic
+          SITE_URL: !Ref SiteUrl
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PlansTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt MorningTopic.TopicName
+      Events:
+        Morning:
+          Type: Schedule
+          Properties:
+            Schedule: cron(0 0 * * ? *)  # 5:30 AM in India
+            Input: '{"morning": true}'
+            Description: The families' morning email
 
 Outputs:
   ApiUrl:

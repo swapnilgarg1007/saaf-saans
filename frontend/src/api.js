@@ -31,7 +31,7 @@ async function post(path, body) {
     }
     throw new ApiError("Can't reach the planner. Check your internet connection and try again.");
   }
-  if ([400, 404].includes(response.status) && data?.error) throw new ApiError(data.error);
+  if ([400, 404, 409].includes(response.status) && data?.error) throw new ApiError(data.error);
   if (response.status === 503 && data?.code === "forecast_unavailable") throw new ApiError(data.error);
   if (response.status === 429) throw new ApiError("Too many requests right now. Wait a minute and try again.");
   if (!response.ok || !data) throw new ApiError("The planner had a problem and didn't finish.", { retryWithoutAgent: true });
@@ -54,15 +54,23 @@ async function get(path) {
 /** Load the libraries on the server while the family fills in the form, so planning is quick. */
 let warm = null;
 export function warmUp() {
-  if (IS_MOCK) return Promise.resolve({ map: true });
+  if (IS_MOCK) return Promise.resolve({ map: true, mail: true });
   warm = fetch(`${API_URL}/warm`).then((r) => r.json()).catch(() => null);
   return warm;
 }
 
 /** True when the server has a walking map to show. Without one the app leaves the map out instead of showing an error. */
 export async function mapReady() {
-  const got = (await (warm || warmUp())) || (await warmUp());
-  return Boolean(got?.map);
+  return Boolean((await serverHas()).map);
+}
+
+/** True when the server can send the morning email. Until it's deployed, the app leaves that row out. */
+export async function mailReady() {
+  return Boolean((await serverHas()).mail);
+}
+
+async function serverHas() {
+  return (await (warm || warmUp())) || (await warmUp()) || {};
 }
 
 /** The nearest government monitor's latest PM2.5 ({ name, provider, distance_km, pm2_5, measured_local }), or null. */
@@ -175,4 +183,15 @@ export async function findRoutes({ lat, lon, mode, minutes, slow }) {
   }
   if (!found.style) throw new ApiError("The map isn't set up yet.");
   return found;
+}
+
+/** The family's morning email: "" turns it on or changes it, "/status" says who has confirmed, "/send" sends today's now, "/stop" ends it. */
+export async function familyEmail(action, body) {
+  if (IS_MOCK) return { family_id: "demo", people: (body.emails || []).map((email) => ({ email, state: "waiting" })) };
+  try {
+    return await post(`/family${action}`, body);
+  } catch (e) {
+    if (e.retryWithoutAgent) throw new ApiError("The morning email isn't available right now. Please try again in a minute.");
+    throw e;
+  }
 }

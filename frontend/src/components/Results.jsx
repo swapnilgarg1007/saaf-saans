@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { IS_MOCK, mapReady } from "../api.js";
+import { IS_MOCK, mailReady, mapReady } from "../api.js";
 import { smogAvoided, summarise } from "../lib/summary.js";
 import { summaryHi, t } from "../lib/i18n.js";
 import { walkFor } from "../lib/walks.js";
 import AskChat from "./AskChat.jsx";
 import LanguagePick from "./LanguagePick.jsx";
+import MorningEmail from "./MorningEmail.jsx";
 import PlanCard from "./PlanCard.jsx";
 import DataSource from "./DataSource.jsx";
 import RouteFinder from "./RouteFinder.jsx";
@@ -44,9 +45,13 @@ export default function Results({ request, result, onEdit, onShared, shared = fa
   const avoided = smogAvoided(result.plans);
   const walk = shared ? null : walkFor(request, result);
   const [hasMap, setHasMap] = useState(false);
+  const [hasMail, setHasMail] = useState(false);
   useEffect(() => {
     let here = true;
-    if (!shared) mapReady().then((ok) => here && setHasMap(ok));
+    if (!shared) {
+      mapReady().then((ok) => here && setHasMap(ok));
+      mailReady().then((ok) => here && setHasMail(ok));
+    }
     return () => (here = false);
   }, [shared]);
   // Some winter days no hour is clean enough, and nothing can move. Show what the app does on a better day.
@@ -133,10 +138,11 @@ export default function Results({ request, result, onEdit, onShared, shared = fa
         )}
         {!shared && (result.share_token || result.share_id) && <ShareBar request={request} result={result} onShared={onShared} />}
       </div>
-      {walk && (hasMap || (walk.indoors && !walk.must)) && <RouteFinder walk={walk} place={result.location} />}
+      {!shared && hasMail && scored.length > 0 && <MorningEmail request={request} plans={scored} />}
       <div className="results-body">
         {cards}
         <AskChat request={request} plans={result.plans} ui={ui} />
+        {walk && (hasMap || (walk.indoors && !walk.must)) && <RouteFinder walk={walk} place={result.location} />}
         <DataSource location={result.location} station={result.station || null} checked replay={Boolean(request.replay)} ui={ui} />
       </div>
     </main>
