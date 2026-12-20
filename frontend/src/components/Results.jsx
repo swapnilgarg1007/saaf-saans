@@ -142,9 +142,10 @@ export default function Results({ request, result, onEdit, onShared, shared = fa
       <div className="results-body">
         {cards}
         <AskChat request={request} plans={result.plans} ui={ui} />
-        {walk && (hasMap || (walk.indoors && !walk.must)) && <RouteFinder walk={walk} place={result.location} />}
-        <DataSource location={result.location} station={result.station || null} checked replay={Boolean(request.replay)} ui={ui} />
       </div>
+      {/* Outside the grid above, so the Ask box that follows the plans stops before the map. */}
+      {walk && (hasMap || (walk.indoors && !walk.must)) && <RouteFinder walk={walk} place={result.location} />}
+      <DataSource location={result.location} station={result.station || null} checked replay={Boolean(request.replay)} ui={ui} />
     </main>
   );
 }

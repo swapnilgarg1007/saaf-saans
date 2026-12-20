@@ -139,7 +139,7 @@ def compose(result: dict, people: list[dict], link: str | None) -> tuple[str, st
     when = f"{day:%A}, {day.day} {day:%B}"
     out = ["Good morning!", "", f"Here is the day for {_join_names([p['name'] for p in people])}, {result['location'].get('name') or 'near you'}."]
     best = min(result["timeline"][2:7] or result["timeline"], key=lambda b: b["pm2_5"])
-    out += [f"The cleanest air is from {clock(best['start'])} to {clock(best['end'])}, with PM2.5 about {whole(best['pm2_5'])}.", ""]
+    out += [f"The cleanest air is from {clock(best['start'])} to {clock(best['end'])}.", ""]
     for p in result["plans"]:
         if "error" in p:
             continue

@@ -726,8 +726,7 @@ a.button-main:hover { background: var(--ink); }
 /* A pointer over the cleanest hour. The slider's thumb is 28px wide, so the track's ends sit 14px in. */
 .strip-best { position: absolute; z-index: 1; top: -1px; left: calc(14px + (100% - 28px) * var(--at)); transform: translateX(-50%); pointer-events: none; border: 7px solid transparent; border-top: 9px solid #fff; border-bottom: 0; }
 
-/* The map comes after the plans it belongs to */
-.results-body .route { grid-column: 1 / -1; margin-top: 0; }
+.results > .data-source { margin-top: 1rem; }
 
 /* The family's morning email */
 .morning { margin-top: 1rem; background: var(--clear); border-radius: 14px; padding: 1.1rem 1.35rem; }
