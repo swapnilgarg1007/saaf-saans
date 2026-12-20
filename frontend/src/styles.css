@@ -107,6 +107,9 @@ button:disabled { opacity: 0.55; cursor: default; }
 .steps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 1rem; align-items: start; }
 .step { background: var(--clear); border-radius: 14px; padding: 1.2rem 1.35rem 1.3rem; display: grid; gap: 0.9rem; }
 .step h2, .chat h2 { font-size: 1.3rem; font-weight: 700; line-height: 1.2; }
+/* Family is short and the plan editor is long: stretch Family to the same height so there is no bare gap
+   under it. */
+.steps > .step-family { align-self: stretch; align-content: start; }
 
 .step-where { grid-column: 1 / -1; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: 0.7rem 1.4rem; }
 .step-where > h2, .step-where > .note { grid-column: 1 / -1; }

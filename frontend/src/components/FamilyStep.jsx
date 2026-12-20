@@ -28,7 +28,7 @@ export default function FamilyStep({ form, update, errors }) {
     });
 
   return (
-    <section className="step" aria-labelledby="step-family">
+    <section className="step step-family" aria-labelledby="step-family">
       <h2 id="step-family">Family</h2>
       <ul className="people">
         {people.map((p, i) => (
