@@ -36,6 +36,7 @@ export async function searchPlaces(query, signal) {
 
 const OSM = "https://nominatim.openstreetmap.org/search";
 const osmCache = new Map();
+export const OSM_TIMEOUT_MS = 5000;
 
 /** Neighbourhoods, roads and landmarks in India from OpenStreetMap (Nominatim). */
 export async function searchLocalities(query, signal, pauseMs = 600) {
@@ -47,16 +48,27 @@ export async function searchLocalities(query, signal, pauseMs = 600) {
     signal?.addEventListener("abort", () => { clearTimeout(t); reject(new DOMException("Aborted", "AbortError")); });
   });
   const url = `${OSM}?q=${encodeURIComponent(q)}&countrycodes=in&format=jsonv2&addressdetails=1&limit=6&accept-language=en`;
-  let r;
+  // OpenStreetMap's free server can be slow or busy: give up after a few seconds rather than
+  // leave "Searching…" on screen.
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), OSM_TIMEOUT_MS);
+  const stop = () => timeout.abort();
+  signal?.addEventListener("abort", stop);
+  let found;
   try {
-    r = await fetch(url, { signal });
+    const r = await fetch(url, { signal: timeout.signal });
+    found = r.ok ? await r.json() : [];
   } catch (e) {
     if (signal?.aborted) throw e;
-    return [];
+    return [];  // timed out or offline: not cached, so the next try asks again
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
   }
-  if (!r.ok) return [];
   const seen = new Set();
-  const out = (await r.json())
+  const out = (Array.isArray(found) ? found : [])
+    // A single house ("D-489 Govindpuram") is too precise: the area, road or landmark is enough.
+    .filter((p) => !["building", "house"].includes(p.category) && p.addresstype !== "building")
     .map((p) => {
       const a = p.address || {};
       const area = a.suburb || a.neighbourhood || a.quarter || a.residential || a.village || a.town;
