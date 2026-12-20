@@ -279,6 +279,15 @@ def _comes_back(place: str, text: str) -> bool:
     return bool(back) and not there
 
 
+def _no_slack(earliest, latest, start_min: int, duration: int) -> bool:
+    """True when the model's window is just the activity's own slot (15 minutes of room or less)."""
+    e, l = _clean_time(earliest), _clean_time(latest)
+    if not e or not l:
+        return False
+    e_min, l_min = min(to_minutes(e), start_min), max(to_minutes(l), start_min + duration)
+    return l_min - e_min <= duration + 15
+
+
 def to_request(day: ParsedDay, text: str = "") -> tuple[list[dict], list[dict], list[str]]:
     """Validate the model's output and build people and plans for /plan. Returns warnings too.
 
@@ -338,6 +347,10 @@ def to_request(day: ParsedDay, text: str = "") -> tuple[list[dict], list[dict], 
         duration = plan.duration_min if isinstance(plan.duration_min, int) and 5 <= plan.duration_min <= 720 else 60
         s = to_minutes(start)
         if start != was:  # the window came from the same misread time
+            plan.earliest = plan.latest = None
+        if _no_slack(plan.earliest, plan.latest, s, duration):
+            # "Papa walks at 7 every morning" came back with a 7:00 to 7:45 window: the activity's own slot,
+            # copied in as a limit. A window with no room to move isn't a constraint the family gave.
             plan.earliest = plan.latest = None
         earliest = _clean_time(plan.earliest) or DEFAULT_EARLIEST
         latest = _clean_time(plan.latest) or DEFAULT_LATEST
