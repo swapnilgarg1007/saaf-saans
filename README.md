@@ -6,7 +6,7 @@
 
 **Live app: https://main.d2lukrq7qaq2tq.amplifyapp.com**
 
-**Demo video: YOUTUBE_LINK** <!-- TODO before submitting: paste the YouTube link -->
+**Demo video: https://youtu.be/MSUD84rfx8s**
 
 **Writeup:** [docs/WRITEUP.md](docs/WRITEUP.md) ([PDF](docs/Saaf-Saans-writeup.pdf))
 
