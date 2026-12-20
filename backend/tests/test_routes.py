@@ -110,3 +110,21 @@ def test_aws_failing_is_not_the_same_as_no_route(monkeypatch):
     for client, status in ((Down(), 503), (Empty(), 404)):
         monkeypatch.setattr(routes, "_client", lambda name, c=client: c)
         assert handler.lambda_handler({"rawPath": "/route", "body": body}, None)["statusCode"] == status
+
+
+def test_walking_requests_leave_out_what_aws_refuses_and_fall_back_to_a_plain_route(capsys):
+    """Live on 20 December: every request asked for the shortest route, which walking doesn't have, and all of them failed."""
+    from botocore.exceptions import ClientError
+    asked = []
+
+    class Picky(FakeRoutes):
+        def calculate_routes(self, **kw):
+            asked.append(kw)
+            if "OptimizeRoutingFor" in kw or "SpanAdditionalFeatures" in kw:
+                raise ClientError({"Error": {"Code": "ValidationException", "Message": "bad option near 28.6139, 77.209"}}, "CalculateRoutes")
+            return super().calculate_routes(**kw)
+
+    got = routes.suggest(HOME[1], HOME[0], "walk", 30, False, places([]), Picky())
+    assert len(got) == 3 and not any("OptimizeRoutingFor" in kw for kw in asked)
+    said = capsys.readouterr().out
+    assert "bad option" in said and "28" not in said and "77" not in said

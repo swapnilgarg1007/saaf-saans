@@ -7,6 +7,7 @@ The person's location is used for this one request. It is not stored or logged.
 """
 import math
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 
 PARKS = ["park-recreation_area", "garden", "running_track"]
@@ -84,9 +85,16 @@ def _parks(places, home, target: float) -> list[dict]:
         found = places.search_nearby(QueryPosition=home, QueryRadius=radius, MaxResults=10,
                                      Filter={"IncludeCategories": PARKS, "IncludeCountries": ["IND"]}, PoliticalView="IND")
     except Exception as e:  # a street loop still works without parks
-        print(f"parks failed: {type(e).__name__}")
+        print(f"parks failed: {_why(e)}")
         return []
     return [{"name": p["Title"], "at": [float(v) for v in p["Position"][:2]]} for p in found.get("ResultItems", []) if p.get("Position")]
+
+
+def _why(e: Exception) -> str:
+    """The reason for the log, with every number taken out so nobody's location is in it."""
+    said = getattr(e, "response", {}) or {}
+    fields = [str(f.get("Name")) for f in said.get("FieldList") or [] if isinstance(f, dict)]
+    return re.sub(r"[-\d.]*\d", "#", f"{type(e).__name__}: {(said.get('Error') or {}).get('Message', '')[:200]} {' '.join(fields)}").strip()
 
 
 FAILED = {"distance_m": 0}  # the call itself failed, which isn't the same as finding no route
@@ -94,12 +102,17 @@ FAILED = {"distance_m": 0}  # the call itself failed, which isn't the same as fi
 
 def _trace(client, home, stops: list) -> dict | None:
     """One loop from Amazon Location, reduced to what the app needs."""
-    try:
-        found = client.calculate_routes(
-            Origin=home, Destination=home, Waypoints=[{"Position": s} for s in stops], TravelMode="Pedestrian",
-            LegGeometryFormat="Simple", OptimizeRoutingFor="ShortestRoute", SpanAdditionalFeatures=["FunctionalClassification", "Distance"])
-    except Exception as e:
-        print(f"route failed: {type(e).__name__}")
+    ask = dict(Origin=home, Destination=home, Waypoints=[{"Position": s} for s in stops], TravelMode="Pedestrian", LegGeometryFormat="Simple")
+    found = None
+    # Walking routes only come as the fastest one, so there is no OptimizeRoutingFor: "ShortestRoute" is refused on foot.
+    # If the road classes are refused too, a plain route is still a good route.
+    for extra in ({"SpanAdditionalFeatures": ["FunctionalClassification", "Distance"]}, {}):
+        try:
+            found = client.calculate_routes(**ask, **extra)
+            break
+        except Exception as e:
+            print(f"route failed: {_why(e)}")
+    if found is None:
         return FAILED
     if not found.get("Routes"):
         return None
