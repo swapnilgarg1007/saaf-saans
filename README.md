@@ -101,7 +101,7 @@ Air quality is health information, so the AI never makes up a number or a time:
 - **No medical advice.** Questions about medicines, inhalers or symptoms ("Papa is coughing, can he walk at 3?"), in English or Hindi, get "ask a doctor" instead of an answer.
 - **The API refuses bad requests,** such as a time window that ends before it starts, a plan with nobody going, an impossible location, or fields of the wrong type. Malformed requests get a 400, never a crash, and voice text has the same length limits as the form.
 
-Each of these has a test. There are 223 backend tests in `backend/tests` and 29 frontend tests in `frontend/tests`, and they run on every push.
+Each of these has a test. There are 275 backend tests in `backend/tests` and 29 frontend tests in `frontend/tests`, and they run on every push.
 
 ## Privacy and cost
 

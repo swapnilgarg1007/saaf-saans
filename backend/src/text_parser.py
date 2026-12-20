@@ -24,11 +24,13 @@ LAST_MIN = 23 * 60 + 59  # a form time field can't hold 24:00
 PARSE_SYSTEM_PROMPT = """You turn a family's description of their day into structured data for Saaf Saans,
 an app that moves outdoor activities to cleaner-air times. Indian families write or speak in English,
 Hinglish or Hindi (sometimes in Devanagari script, from voice input). Whatever the input language, write
-names in Latin letters (पापा -> Papa, आरव -> Aarav), activities in short English ("Morning walk"), and
+names in Latin letters (पापा -> Papa, आरव -> Aarav), activities as short English nouns ("Morning walk",
+"Cycling", "Scooter ride home", "Temple visit"), and
 notes in English.
 
 People: one entry per person who has an outdoor activity. Use the name or relation the text uses
-(Papa, Mummy, Dadi, Aarav). If the writer says "I" or "me", use the name "Me".
+(Papa, Mummy, Dadi, Aarav). If the writer says "I", "me" or "main", use the name "Me". For "beta" or "my son" with no name, use "Son";
+for "beti" or "my daughter", "Daughter". Never use a name from these instructions that the text doesn't have.
 type is one of:
 - "pregnant" if the text says she is pregnant
 - "asthma_heart" if the text mentions asthma, breathing trouble, COPD, a heart condition or BP
@@ -74,13 +76,6 @@ class ParsedDay(BaseModel):
     plans: list[ParsedPlan]
 
 
-def _model():
-    from strands.models import BedrockModel
-    model_id = os.environ.get("MODEL_ID", "amazon.nova-pro-v1:0")
-    region = os.environ.get("BEDROCK_REGION") or os.environ.get("AWS_REGION", "us-east-1")
-    return BedrockModel(model_id=model_id, region_name=region, temperature=0.0, max_tokens=1500)
-
-
 def _clean_time(value) -> str | None:
     if not isinstance(value, str):
         return None
@@ -96,16 +91,52 @@ def _ampm(hhmm: str) -> str:
 
 
 def _title(activity: str) -> str:
-    """'walk' -> 'Walk', keeping the rest as written ('Cricket practice', 'Walk in the park')."""
+    """'walk' -> 'Walk', keeping the rest as written ('Cricket practice', 'Walk in the park').
+    Verbs become nouns, because the plan says "Move Papa's ...": 'Walks home' -> 'Walk home'."""
     text = " ".join(activity.split())[:60]
+    for pattern, noun in _NOUNS:
+        text = re.sub(pattern, noun, text, flags=re.I)
     return (text[:1].upper() + text[1:]) if text else "Activity"
 
+
+_NOUNS = [(r"^(?:ride|rides|riding) (?:my |his |her |the )?(scooter|bike|cycle|bicycle)\b", r"\1 ride"), (r"^walk(?:s|ing)? (?:the |my )?dog$", "dog walk"),
+          (r"^walks\b", "walk"), (r"^cycles\b", "cycling"), (r"^rides\b", "ride"), (r"^runs\b", "run"), (r"^(?:plays?|playing) (?=\w)", ""),
+          (r"^go(?:es|ing)? to (?:the )?", "trip to "), (r"^visit to (?:the )?(\w+)$", r"\1 visit"), (r"^does ", ""), (r"^drives\b", "drive"), (r"^sits\b", "sitting"), (r"^jogs\b", "jog"), (r"^pick(?:s|ing)? up (?:the |my )?(?:kids?|children|son|daughter)\b.*school.*$", "school pick-up")]
 
 _MORNING = re.compile(r"\b(morning|subah|savere|early|dawn)\b|सुबह|सवेरे", re.I)
 _NIGHT = re.compile(r"\b(midnight|night|raat)\b|\b12\s*a\.?m|रात", re.I)
 _INDOOR_PLAN = re.compile(r"^(?:at |in |goes? to )?(?:the )?(school|college|office|work|office work|tuition|class(?:es)?|coaching|homework)(?: time| hours)?$", re.I)
-_ELDERS = {"papa", "mummy", "mumma", "dadi", "nani", "dada", "nana", "dadaji", "nanaji", "grandma", "grandpa", "grandmother", "grandfather"}
+_ELDERS = {"papa", "mummy", "mumma", "dadi", "nani", "dada", "nana", "dadaji", "nanaji", "grandma", "grandpa", "grandmother", "grandfather",
+           "dad", "daddy", "father", "mom", "mum", "mother", "maa", "pitaji", "granny"}
 _PREGNANT = re.compile(r"\bpregnan\w*|गर्भवती|\bgarbhvati\b", re.I)
+
+
+# Names in the instructions above that the model sometimes borrows, with every way a family may write them.
+_BORROWED = {"papa": r"papa\w*|dad(?:dy)?|father|pitaji|abbu|baba|पापा|पिता", "mummy": r"mumm\w*|mom(?:my)?|mum|mother|maa|ammi|मम्मी|माँ|मां",
+             "dadi": r"dadi|grandm\w*|granny|दादी", "aarav": r"aa?rav|आरव", "nani": r"nani|grandm\w*|granny|नानी"}
+_I = re.compile(r"\b(i|i'm|i'll|me|myself|main|mai|mujhe)\b|मैं|मुझे", re.I)
+_KID = [("Son", r"\b(?:beta|bete|son)\b|बेटा|बेटे"), ("Daughter", r"\b(?:beti|daughter)\b|बेटी"), ("Baby", r"\bbaby\b"), ("Kid", r"\b(?:kids?|child|children|bachch\w+)\b|बच्च")]
+
+
+def _real_names(day: ParsedDay, text: str) -> None:
+    """"main 6 baje daudunga aur beta football khelega" once came back as Papa and Aarav, the names in
+    the instructions. Put back who the family wrote about."""
+    taken = {p.name.lower().strip() for p in day.people}
+    for person in day.people:
+        old = person.name.lower().strip()
+        if old not in _BORROWED or re.search(rf"(?<!\w)(?:{_BORROWED[old]})(?!\w)", text, re.I):
+            continue
+        kid = next((name for name, words in _KID if re.search(words, text, re.I) and name.lower() not in taken), None)
+        me = "Me" if _I.search(text) and "me" not in taken else None
+        new = (kid or me) if person.type == "child" else (me or kid)
+        if not new:
+            continue
+        person.name = new
+        taken.add(new.lower())
+        if new == "Me" and person.type in ("elder", "child"):
+            person.type = "healthy_adult"
+        for plan in day.plans:
+            plan.people = [new if n.lower().strip() == old else n for n in plan.people]
 
 
 def _person_id(name: str, ids: dict[str, str], people: list[dict]) -> str | None:
@@ -149,6 +180,18 @@ def _settle_time(start: str, activity: str, text: str) -> str | None:
     return to_hhmm(s + 12 * 60)
 
 
+_EVENING = re.compile(r"\b(evening|shaam|sham|night|raat|dinner|sunset|after (?:work|office|school|tuition|lunch))\b|शाम|रात", re.I)
+
+
+def _guessed_evening(start: str, text: str) -> bool:
+    """A bare "cricket at 6:30" read as 6:30 PM: a fair guess, but the family should know it was one."""
+    h, m = divmod(to_minutes(start) - 12 * 60, 60)
+    if not 5 <= h <= 8 or _EVENING.search(text):
+        return False
+    clock = rf"(?<![\d:.]){h}(?:[:.]{m:02d})" if m else rf"(?<![\d:.]){h}(?![\d:.]\d)"
+    return bool(re.search(clock, text)) and not re.search(rf"{clock}[^,;।]{{0,25}}?p\.?\s?m\b", text, re.I)
+
+
 def to_request(day: ParsedDay, text: str = "") -> tuple[list[dict], list[dict], list[str]]:
     """Validate the model's output and build people and plans for /plan. Returns warnings too.
 
@@ -157,6 +200,7 @@ def to_request(day: ParsedDay, text: str = "") -> tuple[list[dict], list[dict], 
     people, ids = [], {}
     for person in day.people[:MAX_ITEMS]:
         name = " ".join(person.name.split())[:40]
+        name = name[:1].upper() + name[1:]
         if not name or name.lower() in ids:
             continue
         pid = f"p{len(people) + 1}"
@@ -168,6 +212,8 @@ def to_request(day: ParsedDay, text: str = "") -> tuple[list[dict], list[dict], 
                 kind = "pregnant"
             elif name.lower() in _ELDERS:
                 kind = "elder"
+        elif kind == "elder" and name.lower() in ("husband", "wife", "brother", "sister", "me") and not re.search(r"\b(?:[6-9]\d|senior|elderly|retired|old)\b", text, re.I):
+            kind = "healthy_adult"  # "my husband drives to work" came back as an elder
         people.append({"id": pid, "name": name, "type": kind})
 
     plans = []
@@ -179,8 +225,13 @@ def to_request(day: ParsedDay, text: str = "") -> tuple[list[dict], list[dict], 
                 if n.lower().strip() in ids and plan.note and re.search(r"\d", plan.note):
                     indoor[ids[n.lower().strip()]] = " ".join(plan.note.split())[:120]
             continue
+        if plan.kind != "commute" and re.fullmatch(r"(?:the |in the |goes? to (?:the )?)?(?:gym|gym workout|gym session)", plan.activity.strip(), re.I):
+            warnings.append("Skipped the gym: it's indoors, so the smog plan doesn't change it.")
+            continue
         was, start = start, _settle_time(start, plan.activity, text) if start else start
         if start and start != was:
+            warnings.append(f"Took {_title(plan.activity)} as {_ampm(start)}. Change it below if you meant the morning.")
+        elif start and text and _guessed_evening(start, text):
             warnings.append(f"Took {_title(plan.activity)} as {_ampm(start)}. Change it below if you meant the morning.")
         if not start:
             warnings.append(f"Skipped \"{plan.activity}\": no clear start time.")
@@ -238,7 +289,9 @@ def to_request(day: ParsedDay, text: str = "") -> tuple[list[dict], list[dict], 
 def parse_text(text: str) -> dict:
     from strands import Agent
 
-    agent = Agent(model=_model(), system_prompt=PARSE_SYSTEM_PROMPT, callback_handler=None)
-    result = agent(f"Family's description:\n{text}", structured_output_model=ParsedDay)
+    import bedrock
+    agent = Agent(model=bedrock.model(0.0, force_tool=True), system_prompt=PARSE_SYSTEM_PROMPT, callback_handler=None, retry_strategy=bedrock.retries())
+    result = bedrock.within_deadline(lambda: agent(f"Family's description:\n{text}", structured_output_model=ParsedDay))
+    _real_names(result.structured_output, text)
     people, plans, warnings = to_request(result.structured_output, text)
     return {"people": people, "plans": plans, "warnings": warnings}

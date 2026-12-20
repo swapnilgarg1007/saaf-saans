@@ -270,7 +270,7 @@ PM25_ANSWER = ("PM2.5 is dust and smoke so fine that it gets deep into the lungs
 PM25_ANSWER_HI = ("PM2.5 धूल और धुएँ के बहुत बारीक कण हैं, जो साँस के साथ फेफड़ों में गहराई तक जाते हैं। "
                   "यहाँ के अंक बताते हैं कि एक घन मीटर हवा में ये कितने माइक्रोग्राम हैं, इसलिए कम अंक यानी साफ़ हवा।")
 _HOW_MUCH = re.compile(r"\bhow much (?:cleaner|less|better)\b", re.I)
-_OPEN_QUESTION = re.compile(r"\bwhat (?:else )?(?:can|could|should) (?:\w+ ){1,3}do\b|\bhow far\b|\bwhich (?:mask|n95)\b", re.I)
+_OPEN_QUESTION = re.compile(r"\b(?:eat|drink|food|diet|clothes)\b|\bwhat (?:else )?(?:can|could|should) (?:\w+ ){1,3}do\b|\bhow far\b|\bwhich (?:mask|n95)\b", re.I)
 _INSIDE_AIR = re.compile(r"\b(windows?|purifiers?|ventilat\w*|air out|khidki)\b|खिड़की|खिड़कियाँ|खिड़कियां|प्यूरीफायर", re.I)
 _WHY_AIR = re.compile(r"\bwhy\b.*\b(air|smog|morning|pollution)\b.*\b(bad|worse|worst|dirty|dirtier|high|higher|poor|polluted)\b", re.I)
 WHY_AIR = ("On cold, still winter nights, smoke and dust stay trapped close to the ground, so the early morning is usually bad. "
@@ -353,6 +353,26 @@ _RAIN = re.compile(r"\b(rain\w*|wind\w*|temperature|cold|fog|weather)\b|बा�
 _UNTIL_WHEN = re.compile(r"\b(?:until|till) when\b|\bhow (?:long|late)\b|कब तक|\bkab tak\b", re.I)
 
 
+_SUMMARY = re.compile(r"\b(?:summar\w+|overview|whole plan|full plan|what(?:'s|’s| is) the plan)\b", re.I)
+_TOGETHER = re.compile(r"\btogether\b|\bsaath\b|एक साथ|साथ में", re.I)
+
+
+def _together(plans: list[dict], hi: bool) -> str | None:
+    """"Can Papa and Aarav go together?": the cleanest start that is within everyone's limit."""
+    from voice import time_hi
+    shared = None
+    for p in plans:
+        fits = {o["start"]: o["avg_pm2_5"] for o in p.get("all_options", []) if o["verdict"] != "unsafe"}
+        shared = fits if shared is None else {t: max(pm, fits[t]) for t, pm in shared.items() if t in fits}
+    names = list(dict.fromkeys("you" if m["name"].lower() == "me" else m["name"] for p in plans for m in p["people"]))
+    if not shared:
+        return "ऐसा कोई समय नहीं है जो सबकी सीमा के अंदर हो।" if hi else f"No start time is within the limit for {' and '.join(names)} at once."
+    best = min(shared, key=shared.get)
+    if hi:
+        return f"हाँ, {time_hi(best)}। PM2.5 लगभग {whole(shared[best])} रहने का अनुमान है, जो सबकी सीमा के अंदर है।"
+    return f"Yes, at {clock(best)}. PM2.5 is forecast at about {whole(shared[best])} µg/m³, within the limit for {' and '.join(names)}."
+
+
 def _common_question(question: str, planned: dict, plans: list[dict], final: dict, hourly: dict, hi: bool) -> str | None:
     """Everyday questions the AI used to be asked and mostly had its answer rejected for."""
     from voice import time_hi
@@ -366,6 +386,22 @@ def _common_question(question: str, planned: dict, plans: list[dict], final: dic
         return ("हल्का योग, स्ट्रेचिंग या घर में ही टहलना। खिड़कियाँ बंद रखिए।" if hi else
                 "Walking laps at home, gentle yoga or stretching all work, or catching practice for a child. "
                 "Keep the windows shut while the smog is high.")
+    if _SUMMARY.search(question):
+        parts = []
+        for p in plans:
+            f = final.get(p["id"], {})
+            if not f.get("suggested_start"):
+                continue
+            who = " and ".join("you" if m["name"].lower() == "me" else m["name"] for m in p["people"])
+            how = {"indoor_swap": "indoors", "mask": f"{clock(f['suggested_start'])}, with an N95"}.get(f.get("status"), clock(f["suggested_start"]))
+            parts.append(f"{p['activity']} ({who}): {how}" + (", as usual" if f.get("status") == "kept" else "") + ".")
+        if parts:
+            return " ".join(parts)
+    if _TOGETHER.search(question):
+        named = [p for p in plans if any(re.search(rf"\b{re.escape(m['name'].lower())}\b", question.lower()) for m in p["people"])]
+        named = named or plans
+        if len(named) > 1 and _find_time(question) is None:
+            return _together(named, hi)
     if _UNTIL_WHEN.search(question):
         plan = _find_plan(question, plans)
         start = final.get(plan["id"], {}).get("suggested_start") if plan else None

@@ -11,13 +11,11 @@ import os
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from planner import NEAR_TIE, avg_exposure, cleanest, if_must, mask_tail, note_window, template_reason, to_hhmm, to_minutes, trip_spans, whole
+import bedrock
+from planner import NEAR_TIE, avg_exposure, cleanest, if_must, mask_tail, note_window, someone_elses_hours, template_reason, to_hhmm, to_minutes, trip_spans, whole
 from rules import MASK_ABOVE, NON_SWAPPABLE_KINDS, category, verdict
-
-MODEL_ID = os.environ.get("MODEL_ID", "amazon.nova-pro-v1:0")
-REGION = os.environ.get("BEDROCK_REGION") or os.environ.get("AWS_REGION", "us-east-1")
 
 PLAN_SYSTEM_PROMPT = """You are Saaf Saans. You help Indian families plan their day around winter smog.
 
@@ -36,13 +34,14 @@ For every plan decide:
 
 Notes are hard constraints. If a note says someone is busy (for example "school from 8 AM to 2 PM"),
 do not choose a time inside that period, and do not start an activity right as it ends: leave at least
-30 minutes to get there. Mention the note in the reason when it changed your choice ("after school").
+30 minutes to get there. Mention the note in the reason when it changed your choice, and only if it is true: "after school" only
+when your start time is later than the end of school.
 Do not give one person two activities at the same time. Otherwise prefer the cleanest candidate.
 Never choose a candidate whose verdict is "unsafe" for an outdoor activity; use indoor_swap instead.
 A person called "Me" is the one using the app: write "your" and "you", never "Me's".
 
 For "indoor_swap", the reason must name the person, say to do it indoors, and compare the cleanest
-outdoor PM2.5 with their limit. If "least_bad_if_must" is given, you may add that its start is the least bad
+outdoor PM2.5 with their limit. Never give a time for the indoor activity itself. If "least_bad_if_must" is given, you may add that its start is the least bad
 time if they really must go out, with an N95. For "mask", the reason must name the person, give the start
 time and the PM2.5 there, and say to wear an N95.
 
@@ -53,7 +52,8 @@ The reason must describe YOUR chosen start time exactly. Mention start times onl
 numbers; never copy their names, times or numbers):
 - "Move Dadi's yoga from 6 AM to 1 PM, when PM2.5 falls from about 120 to 55."
 - "Shift Riya's football to 5 PM, after tuition, with PM2.5 near 60 instead of 110 at 7 AM."
-- "Kabir's scooter ride can't move, and 10 AM is the cleanest slot in his window, so wear an N95."
+- "Keep Kabir's scooter ride at 10 AM, where PM2.5 is about 130, and wear an N95."
+- "Do Dadi's yoga indoors today: even the cleanest outdoor PM2.5 is about 95, above her limit of 60."
 """
 
 ASK_SYSTEM_PROMPT = """You are Saaf Saans. Answer the family's follow-up question about today's plan in
@@ -73,17 +73,29 @@ class Decision(BaseModel):
     busy: list[Busy] = Field(default_factory=list,
                              description="Times the plan's note says these people are busy, e.g. school 08:00-14:00. Empty if no note.")
     status: Literal["kept", "moved", "indoor_swap", "mask"]
-    start: str = Field(description="HH:MM, the usual start or one of the candidate starts")
-    reason: str
+    start: str = Field(default="", description="HH:MM, the usual start or one of the candidate starts")
+    reason: str = ""
+
+    # One slip in one field must not throw away the decisions for the whole family.
+    @field_validator("status", mode="before")
+    @classmethod
+    def _status(cls, v):
+        v = str(v).strip().lower().replace(" ", "_").replace("-", "_")
+        return {"keep": "kept", "move": "moved", "indoor": "indoor_swap", "indoors": "indoor_swap", "swap": "indoor_swap"}.get(v, v)
+
+    @field_validator("busy", mode="before")
+    @classmethod
+    def _busy(cls, v):
+        return [b for b in v if not isinstance(b, dict) or {"start", "end"} <= set(b)] if isinstance(v, list) else []
+
+    @field_validator("start", "reason", mode="before")
+    @classmethod
+    def _text(cls, v):
+        return "" if v is None else str(v)
 
 
 class DayDecisions(BaseModel):
     decisions: list[Decision]
-
-
-def _model():
-    from strands.models import BedrockModel
-    return BedrockModel(model_id=MODEL_ID, region_name=REGION, temperature=0.2, max_tokens=1500)
 
 
 def _agent_view(planned: dict) -> list[dict]:
@@ -194,7 +206,7 @@ def _no_labels(reason: str, p: dict) -> str:
 
 def _agent_spans(p: dict, d) -> list[tuple[int, int]]:
     """Busy times the agent read from the note, unless the rules know better."""
-    if not d or note_window(p.get("note")):
+    if not d or note_window(p.get("note")) or someone_elses_hours(p.get("note"), p["people"]):
         return []  # "free 3 to 5 pm", "only evenings": the model tends to list the free time as busy
     spans = _parse_busy(d.busy)
     if p["kind"] in NON_SWAPPABLE_KINDS and p.get("usual"):
@@ -291,6 +303,26 @@ def fallback_decisions(planned: dict) -> list[dict]:
 HALF_CLAIM = re.compile(r"\s*[,;—–-]\s*(?:which is |that's |that is )?(?:\w+\s+){0,2}half\b[^.]*(?=\.|$)", re.I)
 
 
+_ORDER = r"\b(after|before) (?:(?:his|her|their|your|the|a|an|\w+(?:'|’)s) )?(?:\w+ )?(?:school|tuition|class(?:es)?|office|work|college|coaching|appointment|physio|exam|meeting)\b"
+
+
+def _order_claims(reason: str, spans, start: str, duration: int, indoor: bool = False) -> list[str]:
+    """"after tuition" for a 1 PM slot when tuition is at 3: the phrases that aren't true."""
+    s, wrong = to_minutes(start), []
+    for m in re.finditer(_ORDER, reason, re.I):
+        true = any(z <= s for _, z in spans) if m.group(1).lower() == "after" else any(a >= s + duration for a, _ in spans)
+        if indoor or not true:
+            wrong.append(m.group(0))
+    return wrong
+
+
+def _drop_false_after(reason: str, spans, start: str, duration: int, indoor: bool = False) -> str:
+    """Cut ", after tuition" when it isn't true and the sentence still reads well without it."""
+    for phrase in _order_claims(reason, spans, start, duration, indoor):
+        reason = re.sub(rf",\s*{re.escape(phrase)}(?=[,.])", "", reason)
+    return reason
+
+
 def _drop_half_claim(reason: str) -> str:
     """Cut endings like ", nearly half the smog": the model gets them wrong, and the numbers already say it."""
     return HALF_CLAIM.sub("", reason)
@@ -385,6 +417,12 @@ def _indoor_reason_problem(reason: str, p: dict) -> str | None:
         allowed.add(to_minutes(must["start"]))
     if not _times_in(reason) <= allowed:
         return "time not in the plan"
+    if re.search(r"\bindoors?\W+(?:at|to|by|around|from)\s+\d", reason, re.I):
+        return "gives a time for going indoors"
+    usual = to_minutes(p["usual"]["start"]) if p.get("usual") else None
+    for sentence in re.split(r"[.;!]\s+", reason):  # "15:00 is the least bad time" alone reads like the plan
+        if _times_in(sentence) - {usual} and not re.search(r"\bif\b", sentence, re.I):
+            return "gives an outdoor time without saying it's only if they must"
     if must is None and re.search(r"\bif (?:he|she|they|you) (?:really )?must\b", reason, re.I):
         return "suggests going out when no time is good enough"
     return None
@@ -405,8 +443,16 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
               f"Air-quality timeline (3-hour blocks): {json.dumps(planned['timeline'])}\n"
               f"Plans: {json.dumps(view, ensure_ascii=False)}\n"
               "Return one decision per plan id.")
-    agent = Agent(model=_model(), system_prompt=PLAN_SYSTEM_PROMPT, callback_handler=None)
-    result = agent(prompt, structured_output_model=DayDecisions)
+    # Now and then the model rambles until its token limit and the answer is lost. A tight limit ends
+    # that sooner, and a second try usually works; both together stay inside the deadline.
+    limit = 400 + 180 * len(view)
+
+    def decide(attempt: int):
+        agent = Agent(model=bedrock.model(0.2, force_tool=True, max_tokens=limit), system_prompt=PLAN_SYSTEM_PROMPT,
+                      callback_handler=None, retry_strategy=bedrock.retries())
+        return agent(prompt, structured_output_model=DayDecisions)
+
+    result = bedrock.within_deadline(lambda: bedrock.twice(decide))
     decisions = {d.id: d for d in result.structured_output.decisions}
 
     out = []
@@ -453,6 +499,11 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
             status, start = default["status"], default["start"]
             out.append(_finalise(p, status, start, template_reason(p, status, start), False))
             continue
+        # A commute only shifts for a real gain (see COMMUTE_MIN_GAIN). The rules decide that, so the same trip gets the same answer.
+        if p["kind"] in NON_SWAPPABLE_KINDS and d.start != default["start"]:
+            log_rejected(p["id"], f"moved a commute to {d.start} for a small gain", d.reason)
+            out.append(_finalise(p, default["status"], default["start"], template_reason(p, default["status"], default["start"]), False))
+            continue
         # The promise is the cleanest time that fits, so a clearly dirtier pick is replaced.
         fits = [o for o in p.get("all_options", p["options"]) if _open(o, p, spans) and o["verdict"] != "unsafe"]
         if status == "moved" and chosen and fits and chosen["avg_pm2_5"] > cleanest(fits)["avg_pm2_5"] + MUCH_CLEANER:
@@ -464,6 +515,7 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
         if status == "indoor_swap" and default["status"] == "indoor_swap":
             chosen, d.start = default, default["start"]  # the cleanest time, whichever one the model named
         reason, from_agent = _drop_half_claim(_no_labels(clean_text(d.reason), p)), True
+        reason = _drop_false_after(reason, spans, d.start, p["duration_min"], indoor=status == "indoor_swap")
         usual = p.get("usual")
         why = (_indoor_reason_problem(reason, p) if status == "indoor_swap"
                else "mask reason doesn't mention the N95" if status == "mask" and not MASK_WORDS.search(reason)
@@ -472,6 +524,7 @@ def plan_with_agent(planned: dict, date: str, location_name: str) -> tuple[list[
                                                                 and chosen["avg_pm2_5"] >= usual["avg_pm2_5"]
                                                                 and _CLEANER_CLAIM.search(reason))
                else "number not in the forecast" if not _reason_is_grounded(reason, p)
+               else "says after or before something that isn't" if _order_claims(reason, spans, d.start, p["duration_min"])
                else "awkward wording" if _AWKWARD.search(reason)
                else "too vague (no name, number or under 10 words)" if not _reason_is_good(reason, p)
                else "time not in the plan" if status != "indoor_swap" and not _times_match(reason, p, d.start, spans)
@@ -520,7 +573,7 @@ def answer_question(question: str, planned: dict, hourly: dict[int, float], fina
 
     summary = [{"id": p["id"], "activity": p["activity"], "people": p["people"],
                 "suggested_start": p.get("suggested_start"), "status": p.get("status")} for p in final_plans]
-    agent = Agent(model=_model(), system_prompt=ASK_SYSTEM_PROMPT, tools=[check_time], callback_handler=None)
-    result = agent(f"Today's plan: {json.dumps(summary, ensure_ascii=False)}\n"
-                   f"Timeline: {json.dumps(planned['timeline'])}\nQuestion: {question}")
+    agent = Agent(model=bedrock.model(0.2), system_prompt=ASK_SYSTEM_PROMPT, tools=[check_time], callback_handler=None, retry_strategy=bedrock.retries())
+    result = bedrock.within_deadline(lambda: agent(f"Today's plan: {json.dumps(summary, ensure_ascii=False)}\n"
+                   f"Timeline: {json.dumps(planned['timeline'])}\nQuestion: {question}"))
     return clean_text(str(result)) or "Sorry, I couldn't work that out. The plan above is still valid."

@@ -71,6 +71,8 @@ _BEFORE = re.compile(rf"\b(?:before|done by|finish(?:ed)? by|over by|end by|home
 _PART_ONLY = re.compile(r"\bonly (?:in the |the )?(morning|afternoon|evening)s?\b|\b(morning|afternoon|evening)s? only\b", re.I)
 _PARTS = {"morning": (5 * 60, 12 * 60), "afternoon": (12 * 60, 17 * 60), "evening": (16 * 60, 21 * 60)}
 _SCHOOL_STARTS = re.compile(rf"\bschool (?:starts|begins|is|opens)?\s*(?:at|from)\s+{_T}(?!\s*(?:to|till|until|-))", re.I)
+_ENDS_AT = re.compile(rf"\b(school|college|tuition|class|coaching|office|work|exam|meeting|appointment|physio)\b[^,;.\d]*?\b(?:ends?|over|finish(?:es)?|done|gets? off|lets? out)\b\s*(?:at|by|around)?\s*{_T}(?!\s*(?:to|till|until|-|–))", re.I)
+_KIDS_HOURS = re.compile(r"\b(?:kids?(?:'|’)?s?|child(?:ren)?(?:'|’)?s?|son(?:'|’)?s?|daughter(?:'|’)?s?|beta|beti|bachch\w+)\b", re.I)
 _EVENT_AT = re.compile(rf"\b(?:appointment|physio|physiotherapy|tuition|class|coaching|dentist|meeting|exam|doctor)\b[^,;.\d]*?\bat\s+{_T}(?!\s*(?:to|till|until|-|–))", re.I)
 GOING_HOME = re.compile(r"(?<!from )(?<!leave )(?<!leaves )\b(?:home|ghar|wapas|return|back)\b|\bfrom (?:the |my |his |her )?(?:office|work|school|college|tuition|class)\b|घर|वापस", re.I)
 SCHOOL_ENDS = 14 * 60  # when a note only says when school starts
@@ -187,6 +189,10 @@ def note_busy(note: str | None, usual: int | None = None, duration: int = 0, kin
                 begin = done
         if begin < end:
             spans.append((begin, end))
+    for word, *found in _ENDS_AT.findall(note):  # "tuition ends at 3": busy until then, not from then
+        end = _one_time(*found, default_pm=lambda h: h <= 8)
+        if end and not spans:
+            spans.append((min(8 * 60, end - 60) if word.lower() in ("school", "college", "office", "work") else max(0, end - 60), end))
     if not spans:
         for found in _SCHOOL_STARTS.findall(note):
             start = _one_time(*found, default_pm=lambda h: h <= 4)
@@ -290,6 +296,11 @@ def _spaced_best(candidates: list[dict], n: int = 3, gap_min: int = 120) -> list
     return chosen
 
 
+def someone_elses_hours(note: str | None, members: list[dict]) -> bool:
+    """"Kids are in school 8 to 2" on a parent's plan doesn't keep the parent busy."""
+    return bool(_KIDS_HOURS.search(note or "")) and not any(m["type"] == "child" or _KIDS_HOURS.search(m["name"]) for m in members)
+
+
 def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_before: int = 0,
              also_busy: list[tuple[int, int]] | None = None) -> dict:
     """also_busy: busy times written in the same people's other plans."""
@@ -310,7 +321,7 @@ def plan_one(plan: dict, people_by_id: dict, hourly: dict[int, float], not_befor
                 "avg_pm2_5": pm, **category(pm), "verdict": verdict(pm, limits)}
 
     # When planning for today, times that have already passed are not options.
-    busy = note_busy(plan.get("note"), usual, duration, plan.get("kind", "other"))
+    busy = [] if someone_elses_hours(plan.get("note"), members) else note_busy(plan.get("note"), usual, duration, plan.get("kind", "other"))
     if also_busy:
         extra = trip_spans(also_busy, usual, duration) if plan.get("kind") in NON_SWAPPABLE_KINDS else also_busy
         busy += [b for b in extra if b not in busy]
@@ -428,7 +439,7 @@ def _busy_elsewhere(plan: dict, plans: list[dict], people_by_id: dict) -> list[t
         if len(other["people"]) > 1:  # whose school is it? Only use the note for someone it names
             note = other["note"].lower()
             shared = {i for i in shared if i in people_by_id and re.search(rf"\b{re.escape(people_by_id[i]['name'].lower())}\b", note)}
-        if shared:
+        if shared and not someone_elses_hours(other["note"], [people_by_id[i] for i in shared if i in people_by_id]):
             spans = note_busy(other["note"], to_minutes(other["usual_start"]), int(other.get("duration_min", 60)),
                               "" if other.get("kind") in NON_SWAPPABLE_KINDS else other.get("kind", "other"))
             out += [b for b in spans if b not in out]
@@ -470,7 +481,9 @@ def _whose(names: list[str]) -> str:
         return "this"
     if [n.lower() for n in names] == ["me"]:
         return "your"
-    return " and ".join("you" if n.lower() == "me" else n for n in names) + "'s"
+    others = [n for n in names if n.lower() != "me"]
+    said = " and ".join(others) + ("'" if others[-1].lower() in ("kids", "children's", "grandparents", "parents") else "'s")
+    return ("your and " if len(others) < len(names) else "") + said
 
 
 def _template_reason(p: dict, status: str, start: str) -> str:

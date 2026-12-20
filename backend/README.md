@@ -7,6 +7,7 @@ A Python 3.12 Lambda behind an API Gateway HTTP API, deployed with the SAM CLI.
 - `planner.py`: scores every start time and picks up to 3 candidate times per plan.
 - `agent.py`: a Strands agent on Amazon Nova Pro (Bedrock). It chooses among the candidates and writes one-line reasons. Every choice and number it writes is checked, and the code falls back to the rules if anything is wrong.
 - `handler.py`: the Lambda routes: `POST /plan`, `POST /ask`, `POST /parse`, `POST /speak`, `POST /listen`, `POST /share`, `GET /station`, `GET /shared/{id}` and `GET /warm`.
+- `bedrock.py`: the Bedrock model settings: one call per answer, one quick retry, and a 14-second limit before the rules take over.
 - `text_parser.py`: plain words to people and plans (Nova Pro), with every field checked.
 - `voice.py`: the Hindi or English voice briefing. Fixed templates write the script, and Amazon Polly speaks it.
 
@@ -18,7 +19,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt pytest
 
-python -m pytest -q tests            # 223 offline tests
+python -m pytest -q tests            # 275 offline tests
 python run_local.py --no-agent       # rules only, saved forecast: no AWS or internet needed
 python run_local.py --live --no-agent
 ```

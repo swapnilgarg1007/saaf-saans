@@ -327,6 +327,29 @@ def handle_plan(req: dict) -> dict:
     return _response(200, result)
 
 
+def _true_sentences(answer: str, question: str, planned: dict, hourly: dict, plans: list[dict]) -> str:
+    """Keep the AI's sentences that pass every check and drop the rest, so one "that's safe" doesn't
+    cost the family the whole answer. Too little left means no answer."""
+    from agent import _times_in, log_rejected
+    from answers import SAFETY_CLAIM, hindi_times_are_real, numbers_are_real, plan_in_question
+    about = plan_in_question(question, planned)
+    allowed = {int(p["suggested_start"][:2]) * 60 + int(p["suggested_start"][3:]) for p in plans
+               if p.get("suggested_start") and (about is None or p.get("id") == about["id"])}
+    keep, dropped = [], []
+    for s in re.split(r"(?<=[.!?।])\s+", answer):
+        fine = (not SAFETY_CLAIM.search(s) and _times_in(s) <= allowed and numbers_are_real(s, planned, hourly)
+                and hindi_times_are_real(s, question, allowed))
+        # "However, ..." makes no sense once the sentence before it is gone.
+        if fine and not (dropped and re.match(r"(?:however|but|so|also|instead|then|it|this|that)\b", s, re.I)):
+            keep.append(s)
+        else:
+            dropped.append(s)
+    if dropped:
+        log_rejected("ask", "sentence makes a safety claim or has a time or number that isn't real", " ".join(dropped))
+    out = " ".join(keep)
+    return out if not dropped or len(out.split()) >= 5 else ""
+
+
 def handle_ask(body) -> dict:
     if not isinstance(body, dict):
         return _response(400, {"error": "Body must be a JSON object."})
@@ -346,7 +369,7 @@ def handle_ask(body) -> dict:
     answer = rules_answer(question[:500], planned, hourly, plans, _not_before(used_date, bool(req.get("replay"))))
     if not answer:
         try:
-            answer = answer_question(question[:500], planned, hourly, plans)
+            answer = _true_sentences(answer_question(question[:500], planned, hourly, plans), question, planned, hourly, plans)
             # The agent may only mention times the plan actually suggests; anything else could be unsafe.
             from agent import _times_in
             about = plan_in_question(question, planned)  # a question about Papa can't be given Meera's time
